@@ -50,14 +50,12 @@ async function api(action, plus) {
 let page = 'camera';
 function aller(p) {
   if (p === page && !$('p-' + p).hidden) return scrollTo({ top: 0, behavior: 'smooth' });
-  fondu(async () => {
   page = p; document.documentElement.dataset.page = p; for (const s of document.querySelectorAll('.page')) s.hidden = s.id !== 'p-' + p;
   for (const b of document.querySelectorAll('nav button')) b.dataset.page === p ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   scrollTo(0, 0);
   if (p !== 'camera' && enMarche()) stop('');
   if (p === 'passages') { films(); if (!dernierChargement || Date.now() - dernierChargement > 120000) passages(); }
-  if (p === 'album') await album();
-  });
+  if (p === 'album') album();
 }
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => aller(b.dataset.page);
 
@@ -70,7 +68,7 @@ function ouvrir(titre, contenu, remplacer, depuis, oiseau) {
   return fondu(() => { if (depuis) depuis.style.viewTransitionName = ''; peindre(v); if (!F.open) F.showModal(); });
 }
 function fermer() { if (pile.length) history.go(-pile.length); }
-addEventListener('popstate', e => { pile.length = Math.min(pile.length, e.state?.n || 0); tour++; if (pile.length) peindre(pile.at(-1)); else { const o = derniere; let c; fondu(async () => { tour++; son?.pause(); if (F.open) F.close(); if (page === 'album') { await album(true); c = o && [...document.querySelectorAll('[data-oiseau]')].find(x => x.dataset.oiseau === o)?.firstElementChild; if (c) { c.style.viewTransitionName = 'timbre'; setTimeout(() => c.style.viewTransitionName = '', 700); } } }); } derniere = pile.at(-1)?.oiseau; });
+addEventListener('popstate', e => { pile.length = Math.min(pile.length, e.state?.n || 0); tour++; if (pile.length) peindre(pile.at(-1)); else { const o = derniere; let c; fondu(async () => { tour++; son?.pause(); if (F.open) F.close(); if (page === 'album') { await album(); c = o && [...document.querySelectorAll('[data-oiseau]')].find(x => x.dataset.oiseau === o)?.firstElementChild; if (c) { c.style.viewTransitionName = 'timbre'; setTimeout(() => c.style.viewTransitionName = '', 700); } } }); } derniere = pile.at(-1)?.oiseau; });
 $('bRetour').onclick = () => history.back(); F.addEventListener('cancel', e => { e.preventDefault(); history.back(); });
 F.addEventListener('close', () => { if (pile.length) fermer(); });
 
@@ -79,7 +77,7 @@ const v = $('v'); let hls, minuteur, tampon = [], prise, essai = 0;
 const fen = $('fenetre'), enMarche = () => !!hls || fen.dataset.etat === 'attend';
 function voile(t, bouton, action) { fen.dataset.etat = bouton ? 'ferme' : 'attend'; $('etat').textContent = t; $('bVoir').hidden = !bouton; $('bVoir').textContent = bouton || ''; $('bVoir').onclick = action || voir; }
 const outils = oui => { for (const b of ['bGarder', 'bFilmer', 'bSon', 'bGrand', 'bFermer']) $(b).disabled = !oui; if (oui && (!window.MediaRecorder || !(v.captureStream || v.mozCaptureStream))) $('bFilmer').disabled = true; };
-let tVide; function stop(t, b = 'Ouvrir les volets', a) { essai++; const n = essai; finFilm(); clearInterval(prise); clearTimeout(minuteur); v.pause(); hls?.destroy(); hls = null; clearTimeout(tVide); tVide = setTimeout(() => { if (n === essai) { v.removeAttribute('src'); v.load(); } }, 1200); outils(false); tampon = []; if (document.fullscreenElement) document.exitFullscreen(); if (t != null) voile(t, b, a); }
+let tVide, tDit; function stop(t, b = 'Ouvrir les volets', a) { essai++; const n = essai; finFilm(); clearInterval(prise); clearTimeout(minuteur); v.pause(); hls?.destroy(); hls = null; clearTimeout(tVide); tVide = setTimeout(() => { if (n === essai) { v.removeAttribute('src'); v.load(); } }, 1200); outils(false); tampon = []; if (document.fullscreenElement) document.exitFullscreen(); if (t != null) voile(t, b, a); }
 function jouer(u, n) {
   return new Promise((ok, ko) => {
     const fin = e => { clearTimeout(t); v.removeEventListener('playing', bon); e ? ko(e) : ok(); };
@@ -94,11 +92,14 @@ function jouer(u, n) {
 }
 async function voir() {
   if (!lire()) return bienvenue();
-  stop(); const n = ++essai; voile('Je réveille la caméra…');
+  stop(); const n = ++essai, debut = Date.now(); voile('Je réveille la caméra…'); clearTimeout(tDit); tDit = setTimeout(() => { if (n === essai) { $('etat').textContent = 'Encore quelques secondes…'; tDit = setTimeout(() => { if (n === essai) $('etat').textContent = 'Elle a le sommeil lourd…'; }, 9000); } }, 7000);
   try {
     const d = await api('direct'); if (n !== essai) return;
-    try { await jouer(d.url, n); } catch { if (n !== essai) return; await jouer(d.relais, n); }
-    if (n !== essai) return;
+    // L'adresse directe est parfois interdite aux pages web : on le vérifie d'abord, pour ne pas perdre de temps.
+    let libre = true; try { await fetch(d.url, { cache: 'no-store' }); } catch { libre = false; } if (n !== essai) return;
+    try { if (!libre) throw 0; await jouer(d.url, n); } catch { if (n !== essai) return; await jouer(d.relais, n); }
+    await new Promise(r => setTimeout(r, Math.max(0, 2300 - (Date.now() - debut)))); if (n !== essai) return;
+    clearTimeout(tDit);
     fen.dataset.etat = 'ouvert'; outils(true); navigator.vibrate?.(12);
     prise = setInterval(() => { const c = image(v, 1280); if (c) { tampon.push(c); if (tampon.length > 7) tampon.shift(); } }, 1000);
     minuteur = setTimeout(() => stop('La caméra se repose un peu.', 'Rouvrir les volets'), 180000);
@@ -225,19 +226,20 @@ function cachet(t) {
   const d = new Date(t), c = '<circle cx="42" cy="42" r="31"/><circle cx="42" cy="42" r="35.500"/><path d="M79 27q8-6 16 0t16 0M79 38q8-6 16 0t16 0M79 49q8-6 16 0t16 0M79 60q8-6 16 0t16 0"/>';
   return svg('svg', { class: 'cachet', viewBox: '0 0 112 84', 'aria-hidden': 'true' }, `<g fill="none" class="halo">${c}</g><g fill="none" stroke="currentColor" stroke-width="2">${c}</g><text x="42" y="31">jardin</text><text x="42" y="47" style="font-size:15px">${d.getDate()} ${['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'][d.getMonth()]}</text><text x="42" y="61">${d.getFullYear()}</text>`);
 }
-const timbre = (o, premier) => h('span', { class: 'timbre', style: `--t:${couleur(o)}` }, h('img', { src: img(o), alt: '' }), h('span', {}, o.nom), premier && cachet(premier));
-const trou = o => h('span', { class: 'trou' }, h('img', { src: img(o), alt: '', loading: 'lazy' }), h('span', {}, o.nom));
+const timbre = (o, premier, petit) => h('span', { class: 'timbre', style: `--t:${couleur(o)}` }, h('img', { src: petit ? `mini/${o.id}.webp` : img(o), alt: '', decoding: 'async' }), h('span', {}, o.nom), premier && cachet(premier));
+const trou = o => h('span', { class: 'trou' }, h('img', { src: `mini/${o.id}-g.webp`, alt: '', decoding: 'async' }), h('span', {}, o.nom));
 
 // ---------- Album ----------
 let tri = 'tous'; const enSaison = o => { const m = new Date().getMonth(); return o.saison === 'annee' || (o.saison === 'hiver' ? m > 8 || m < 3 : m > 2 && m < 9); };
-let feuillet = 0;
+let feuillet = 0, albumVu = '';
 async function album() {
-  urls.forEach(URL.revokeObjectURL); urls = [];
-  const l = await visites(), m = new Map(); for (const x of l) if (parNom.has(x.espece)) { const e = m.get(x.espece) || { n: 0 }; e.n++; e.t = x.date; m.set(x.espece, e); }
+  const l = await visites(), cle = tri + l.map(x => x.id + x.espece).join();
+  if (cle === albumVu && $('album').firstChild) return; albumVu = cle; // rien de neuf : on garde les pages déjà dessinées
+  const m = new Map(); for (const x of l) if (parNom.has(x.espece)) { const e = m.get(x.espece) || { n: 0 }; e.n++; e.t = x.date; m.set(x.espece, e); }
   $('compte').textContent = m.size ? `${m.size} timbre${m.size > 1 ? 's' : ''} sur ${OISEAUX.length}` : 'Le premier timbre se gagne avec une photo';
   const inc = l.filter(x => !parNom.has(x.espece));
   $('inconnus').replaceChildren(...(inc.length ? [h('h2', {}, 'À reconnaître'), h('div', { class: 'vues', style: 'margin:14px 0 30px' }, inc.map(x => h('button', { class: 'vue', onclick: () => photo(x) }, h('img', { src: url(x.blob), alt: '' }), h('span', {}, x.espece || date(x.date, { day: 'numeric', month: 'long' })))))] : []));
-  const cas = o => { const e = m.get(o.nom); return h('button', { class: 'case', 'data-oiseau': o.nom, 'aria-label': `${o.nom}, ${e ? e.n + ' photo' + (e.n > 1 ? 's' : '') + ', vu le ' + date(e.t) : 'pas encore vu'}`, onclick: ev => fiche(o, false, ev.currentTarget.firstElementChild) }, e ? timbre(o, e.t) : trou(o), e?.n > 1 && h('i', { class: 'compteur', 'aria-hidden': true, style: 'font-style:normal' }, String(e.n))); };
+  const cas = o => { const e = m.get(o.nom); return h('button', { class: 'case', 'data-oiseau': o.nom, 'aria-label': `${o.nom}, ${e ? e.n + ' photo' + (e.n > 1 ? 's' : '') + ', vu le ' + date(e.t) : 'pas encore vu'}`, onclick: ev => fiche(o, false, ev.currentTarget.firstElementChild) }, e ? timbre(o, e.t, true) : trou(o), e?.n > 1 && h('i', { class: 'compteur', 'aria-hidden': true, style: 'font-style:normal' }, String(e.n))); };
   if (tri !== 'tous') {
     const o = OISEAUX.filter(o => tri === 'vus' ? m.has(o.nom) : enSaison(o)).sort((a, b) => m.has(b.nom) - m.has(a.nom)); $('onglets').replaceChildren();
     return $('album').replaceChildren(h('div', { class: 'planche' }, o.length ? h('div', { class: 'grille' }, o.map(cas)) : h('p', { style: 'padding:12px' }, 'Encore aucun timbre. Le premier oiseau est peut-être déjà à la mangeoire.')));
@@ -247,7 +249,7 @@ async function album() {
   $('album').replaceChildren(livre); livre.scrollLeft = feuillet * livre.clientWidth;
   const marquer = c => [...$('onglets').children].forEach((b, i) => { b.setAttribute('aria-selected', i === feuillet); if (c && i === feuillet) $('onglets').scrollTo({ left: b.offsetLeft - 40, behavior: 'smooth' }); });
   if (feuillet) $('onglets').scrollLeft = $('onglets').children[feuillet].offsetLeft - 40;
-  livre.onscroll = () => { const i = Math.round(livre.scrollLeft / livre.clientWidth); if (i !== feuillet && PAGES[i]) { feuillet = i; marquer(true); } };
+  let fin; livre.addEventListener('scroll', () => { clearTimeout(fin); fin = setTimeout(() => { const i = Math.round(livre.scrollLeft / livre.clientWidth); if (i !== feuillet && PAGES[i]) { feuillet = i; marquer(true); } }, 70); }, { passive: true });
 }
 for (const b of document.querySelectorAll('.tri button')) b.onclick = () => { tri = b.dataset.tri; for (const x of document.querySelectorAll('.tri button')) x.setAttribute('aria-pressed', x === b); album(); };
 
@@ -311,8 +313,8 @@ function accueil() {
 function decor() {
   for (const x of document.querySelectorAll('.lames')) x.append(...Array.from({ length: 12 }, () => h('i')));
   const brins = [[14, -9, 40], [25, -3, 52], [36, 2, 46], [47, -1, 56], [58, 6, 44]].map(([x, dx, H]) => `<g><path d="M${x} 62Q${x} ${62 - H / 2} ${x + dx} ${62 - H}" stroke="#5f7d4e" stroke-width="2.400" fill="none"/>${Array.from({ length: 7 }, (_, k) => `<ellipse cx="${x + dx * (.6 + k * .066)}" cy="${62 - H * (.62 + k * .066)}" rx="${4.6 - k * .42}" ry="3" fill="${k % 2 ? '#9a84cf' : '#7560ab'}"/>`).join('')}</g>`).join('');
-  for (const p of ['pot1', 'pot2']) $(p).append(svg('svg', { viewBox: '0 0 72 92' }, brins + '<path d="M9 64h54l-7 28H16z" fill="#b9552f"/><path d="M5 58h62v10H5z" fill="#d27048"/>'));
-  let g = 7; const al = () => (g = g * 16807 % 2147483647) / 2147483647; $('etoiles').append(...Array.from({ length: 46 }, () => h('i', { style: `left:${al() * 100}%;top:${al() * 165}px;opacity:${.4 + al() * .6};scale:${.5 + al() * .7}` })));
+  for (const p of ['pot1', 'pot2']) $(p).append(svg('svg', { class: 'brins', viewBox: '0 0 72 92' }, brins), svg('svg', { viewBox: '0 0 72 92' }, '<path d="M9 64h54l-7 28H16z" fill="#b9552f"/><path d="M5 58h62v10H5z" fill="#d27048"/>'));
+  let g = 7; const al = () => (g = g * 16807 % 2147483647) / 2147483647; $('etoiles').append(...[30, 16].map(n => h('b', {}, Array.from({ length: n }, () => h('i', { style: `left:${al() * 100}%;top:${al() * 165}px;opacity:${.4 + al() * .6};scale:${.5 + al() * .7}` })))));
   const envol = () => {
     if (doux.matches || document.hidden || F.open || Ciel.etat.nom === 'nuit') return;
     const n = 1 + Math.floor(Math.random() * 4), y = 112 + Math.random() * 50, t = 11 + Math.random() * 7;
@@ -328,5 +330,5 @@ const accueilTexte = () => { const c = $('conseil').children; if (c.length) { co
   decor(); accueil(); voile('', 'Ouvrir les volets');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (partage) { const k = await caches.open('oiseaux-partage'), r = await k.match('photo'); if (r) { await k.delete('photo'); return importer(await r.blob()); } }
-  if (lire()) voir(); else voile('Bienvenue ! Il faut un code pour la première fois.', 'Entrer le code', bienvenue);
+  if (lire()) setTimeout(() => { if (page === 'camera' && !document.hidden && fen.dataset.etat === 'ferme') voir(); }, 900); else voile('Bienvenue ! Il faut un code pour la première fois.', 'Entrer le code', bienvenue);
 })();
