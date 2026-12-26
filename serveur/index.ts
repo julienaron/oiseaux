@@ -49,19 +49,31 @@ async function tuya(method: string, path: string, body?: unknown) {
     throw e;
   }
 }
-async function cameras() {
+type Appareil = { id: string; nom: string; enLigne: boolean; categorie: string; camera: boolean };
+async function cameras(): Promise<Appareil[]> {
   const r = await tuya("GET", "/v1.0/iot-01/associated-users/devices?size=100");
-  return (r.devices ?? []).map((d: Record<string, unknown>) => ({ id: d.id, nom: d.name, enLigne: d.online, camera: d.category === "sp" }));
+  return (r.devices ?? []).map((d: Record<string, unknown>) => ({ id: d.id, nom: d.name, enLigne: d.online, categorie: d.category, camera: d.category === "sp" }) as Appareil);
 }
 async function direct(demande?: string) {
   const l = await cameras();
   if (!l.length) throw new Err("aucun_appareil", "Aucun appareil : liez votre compte Smart Life au projet Tuya.", 404);
-  const c = demande ? l.find((x: { id: string }) => x.id === demande) : l.find((x: { camera: boolean }) => x.camera);
-  if (!c) throw new Err("aucune_camera", "Compte relié, mais aucune caméra trouvée dedans.", 404);
-  // Réveil d'une caméra sur batterie ; les autres modèles ignorent cet ordre.
-  await tuya("POST", `/v1.0/devices/${c.id}/commands`, { commands: [{ code: "wireless_awake", value: true }] }).catch(() => {});
-  const s = await tuya("POST", `/v1.0/devices/${c.id}/stream/actions/allocate`, { type: "hls" });
-  return { nom: c.nom, url: s.url };
+  // Les mangeoires et nichoirs ne sont pas toujours rangés en « sp » : on essaie les caméras connues, puis le reste.
+  const essais = demande ? l.filter((x) => x.id === demande) : [...l].sort((x, y) => Number(y.camera) - Number(x.camera));
+  console.log("appareils", essais.map((x) => `${x.categorie}:${x.enLigne ? "en ligne" : "hors ligne"}`).join(", "));
+  let refus = "";
+  for (const c of essais.slice(0, 8)) {
+    try {
+      // Réveil d'une caméra sur batterie ; les autres modèles ignorent cet ordre.
+      await tuya("POST", `/v1.0/devices/${c.id}/commands`, { commands: [{ code: "wireless_awake", value: true }] }).catch(() => {});
+      const s = await tuya("POST", `/v1.0/devices/${c.id}/stream/actions/allocate`, { type: "hls" });
+      if (s?.url) return { nom: c.nom, url: s.url };
+      refus ||= `${c.nom} (${c.categorie}) : pas de vidéo`;
+    } catch (e) {
+      console.log("refus", c.categorie, (e as Error).message);
+      refus ||= `${c.nom} (${c.categorie}) : ${(e as Error).message}`;
+    }
+  }
+  throw new Err("aucune_camera", `Pas de vidéo. ${refus || "Appareil introuvable."}`, 404);
 }
 
 // ---------- Relais vidéo (liens signés, valables 10 min) ----------

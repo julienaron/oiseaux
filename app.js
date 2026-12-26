@@ -123,7 +123,7 @@ $('bTest').onclick = async () => {
   $('test').textContent = 'Test en cours…';
   try {
     const e = await api('etat'); let t = 'Code accepté. ';
-    if (e.tuya) { const c = (await api('appareils')).appareils.filter(x => x.camera); t += c.length ? `Caméra trouvée : ${c[0].nom}. ` : 'Tuya répond, mais aucune caméra dans le compte. '; } else t += 'Clés Tuya absentes. ';
+    if (e.tuya) { const l = (await api('appareils')).appareils, c = l.find(x => x.camera); t += c ? `Caméra trouvée : ${c.nom}. ` : l.length ? `Appareils trouvés : ${l.map(x => `${x.nom} (${x.categorie}${x.enLigne ? '' : ', hors ligne'})`).join(', ')}. Essayez « Voir la caméra ». ` : 'Tuya répond, mais le compte ne contient aucun appareil. '; } else t += 'Clés Tuya absentes. ';
     $('test').textContent = t + (e.ia ? 'Reconnaissance active.' : 'Reconnaissance automatique non activée.'); $('bVoir').dataset.reg = ''; if (!hls) voile('', 'Voir la caméra');
   } catch (e) { $('test').textContent = e.message; }
 };
