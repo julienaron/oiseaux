@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Oiseaux du jardin</title>
+<meta name="theme-color" content="#1f3a34"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone-192.png">
+<style>
+:root{--nuit:#1f3a34;--fond:#f1efe7;--carte:#fff;--encre:#1d2b27;--gris:#58665f;--trait:#d3d3c6;--roux:#b84a16;--sur:#fff}
+@media(prefers-color-scheme:dark){:root{--fond:#14211e;--carte:#1e2f2a;--encre:#edece2;--gris:#a5b3ac;--trait:#34483f;--roux:#f08a52;--sur:#22120a}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--fond);color:var(--encre);font:17px/1.45 system-ui,sans-serif;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+main,header{max-width:720px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+h1{font-size:20px;margin:0}h2{font-size:20px;margin:28px 0 10px}p{margin:0 0 12px}
+button,.btn{font:inherit;font-weight:600;min-height:48px;padding:10px 18px;border-radius:12px;border:1px solid var(--trait);background:var(--carte);color:var(--encre);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.pr{background:var(--roux);color:var(--sur);border-color:transparent}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--roux);outline-offset:2px}
+.ecran{position:relative;background:var(--nuit);aspect-ratio:16/9;color:#f1efe7}
+video{width:100%;height:100%;object-fit:contain;display:block}
+.voile{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;text-align:center;padding:16px;background:var(--nuit)}
+.voile p{margin:0;max-width:34ch}
+section{padding:0 16px}.act{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px 16px 0}.act .pr{grid-column:1/-1;min-height:58px;font-size:19px}
+.gris{color:var(--gris);font-size:15px}
+.esp{list-style:none;margin:0;padding:0}.esp li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--trait);padding:9px 0}
+.esp i{color:var(--gris);font-size:15px;display:block}.esp b{font-variant-numeric:tabular-nums}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:18px}
+.gal button{display:block;padding:0;text-align:left;overflow:hidden;font-weight:400}.gal img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.gal span{display:block;padding:8px 10px;font-size:15px;line-height:1.3}.gal strong{display:block;font-size:16px}
+dialog{border:0;border-radius:18px;background:var(--fond);color:var(--encre);padding:18px;width:min(560px,calc(100vw - 20px));max-height:92dvh;overflow:auto}
+dialog::backdrop{background:rgb(10 20 17/.7)}dialog h2{margin-top:0}
+#grande{width:100%;max-height:44dvh;object-fit:contain;border-radius:10px;background:var(--nuit);display:block}
+.bande{display:flex;gap:6px;overflow-x:auto;padding:8px 2px}.bande button{padding:0;min-height:0;flex:0 0 76px;overflow:hidden;border-width:3px}.bande button[aria-pressed=true]{border-color:var(--roux)}.bande img{width:100%;display:block}
+.prop{display:grid;gap:8px;margin:12px 0}.prop button{justify-content:space-between;text-align:left;gap:10px}.prop button[aria-pressed=true]{outline:3px solid var(--roux)}.prop small{font-weight:400;color:var(--gris);display:block}
+label{display:block;font-weight:600;margin:12px 0}input,textarea{font:inherit;width:100%;min-height:48px;padding:10px 12px;border-radius:10px;border:1px solid var(--gris);background:var(--carte);color:var(--encre);margin-top:4px;display:block}
+.bas{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.bas>*{flex:1 1 140px}
+</style></head><body>
+<header><h1>Oiseaux du jardin</h1><button id="bReg">Réglages</button></header>
+<main>
+<div class="ecran"><video id="v" playsinline muted></video><div class="voile" id="voile"><p id="etat" role="status"></p><button class="pr" id="bVoir">Voir la caméra</button></div></div>
+<div class="act"><button class="pr" id="bGarder" disabled>Garder l'oiseau</button><button id="bSon">Activer le son</button><label class="btn" style="margin:0" for="fPhoto">Ajouter une photo</label><input type="file" id="fPhoto" accept="image/*" hidden></div>
+<section><h2>Carnet</h2><p class="gris" id="resume"></p><ul class="esp" id="especes"></ul><div class="gal" id="gal"></div></section>
+</main>
+<dialog id="dOiseau"><h2 id="titre"></h2><img id="grande" alt="Photo de l'oiseau"><div class="bande" id="bande"></div>
+<p class="gris" id="infoIA" role="status" style="margin-top:10px"></p><div class="prop" id="prop"></div>
+<label>Espèce<input id="espece" list="liste" autocomplete="off" placeholder="Laisser vide si inconnue"></label><datalist id="liste"></datalist>
+<label>Note<input id="note" autocomplete="off"></label>
+<div class="bas"><button class="pr" id="bEnr">Enregistrer</button><button id="bPart">Envoyer à Merlin ou Lens</button><button id="bSup">Supprimer</button><button id="bFer">Fermer</button></div></dialog>
+<dialog id="dReg"><h2>Réglages</h2><p>Saisissez le code choisi à l'installation du serveur. Il reste sur ce téléphone.</p>
+<label>Code d'accès<input id="code" type="password" autocomplete="off"></label><p class="gris" id="test" role="status"></p>
+<div class="bas"><button class="pr" id="bTest">Enregistrer et tester</button><button id="bFerR">Fermer</button></div>
+<h2 style="margin-top:26px">Sauvegarde</h2><p class="gris">Le carnet n'existe que sur ce téléphone. Gardez-en une copie de temps en temps.</p>
+<div class="bas"><button id="bExp">Exporter le carnet</button><label class="btn" style="margin:0" for="fImp">Restaurer une copie</label><input type="file" id="fImp" accept="application/json,.json" hidden></div></dialog>
+<script src="hls.min.js"></script><script src="app.js"></script></body></html>
