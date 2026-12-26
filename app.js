@@ -92,10 +92,10 @@ const v = $('v'); let hls, minuteur, tampon = [], prise, essai = 0;
 const fen = $('fenetre'), enMarche = () => !!hls || fen.dataset.etat === 'attend';
 function voile(t, bouton, action, detail) {
   fen.dataset.etat = bouton ? 'ferme' : 'attend'; dire(t || (bouton ? 'La caméra se repose' : ''), detail);
-  $('bVoir').hidden = false; $('bVoir').textContent = bouton || 'Refermer'; $('bVoir').classList.toggle('soleil', !!bouton); $('bVoir').onclick = bouton ? action || voir : () => stop('');
+  $('bVoir').textContent = bouton || 'Refermer'; $('bVoir').classList.toggle('soleil', !!bouton); $('bVoir').onclick = bouton ? action || voir : () => stop('');
 }
 function dire(t, detail, bouton) { $('etat').replaceChildren(fr(t), ...(bouton ? [bouton] : [])); $('detail').hidden = !detail; $('detail').open = false; $('detail').lastElementChild.textContent = detail || ''; }
-const outils = oui => { $('commandes').inert = !oui; $('commandes').classList.toggle('la', oui); if (oui) $('bVoir').hidden = true; $('bFilmer').disabled = !window.MediaRecorder || !(v.captureStream || v.mozCaptureStream); };
+const outils = oui => { $('commandes').classList.toggle('la', oui); $('outils').inert = $('bGarder').inert = !oui; $('bVoir').inert = oui; $('bFilmer').disabled = !window.MediaRecorder || !(v.captureStream || v.mozCaptureStream); };
 function repos() { clearTimeout(minuteur); dire('En direct'); minuteur = setTimeout(() => { dire('Pause dans 20 secondes', '', h('button', { class: 'lien', onclick: repos }, 'Rester')); minuteur = setTimeout(() => stop('La caméra se repose un peu', 'Rouvrir les volets'), 20000); }, 160000); }
 let tVide, tDit; function stop(t, b = 'Ouvrir les volets', a, detail) { essai++; const n = essai; finFilm(); clearInterval(prise); clearTimeout(minuteur); v.pause(); hls?.destroy(); hls = null; clearTimeout(tVide); tVide = setTimeout(() => { if (n === essai) { v.removeAttribute('src'); v.load(); } }, 1200); outils(false); tampon = []; if (document.fullscreenElement) document.exitFullscreen(); if (t != null) voile(t, b, a, detail); }
 function jouer(u, n) {
@@ -125,7 +125,9 @@ async function voir() {
     repos();
   } catch (e) { if (n === essai) stop(e.message, e.code === 'code' ? 'Entrer le code' : 'Réessayer', e.code === 'code' ? bienvenue : voir, e.detail); }
 }
-v.addEventListener('loadedmetadata', () => { if (v.videoWidth) $('cadre').style.aspectRatio = Math.max(1.05, Math.min(1.8, v.videoWidth / v.videoHeight)); });
+v.addEventListener('loadedmetadata', () => { // Le format est retenu pour la prochaine fois : le changer maintenant ferait sauter la page.
+  if (v.videoWidth) try { localStorage.setItem('oiseaux-format', Math.max(1.2, Math.min(1.8, v.videoWidth / v.videoHeight)).toFixed(3)); } catch {} });
+try { const f = +localStorage.getItem('oiseaux-format'); if (f) $('cadre').style.setProperty('--format', f); } catch {}
 $('bFermer').onclick = () => stop('');
 $('bGrand').onclick = () => { const c = $('cadre'); if (c.requestFullscreen) c.requestFullscreen().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); else v.webkitEnterFullscreen?.(); };
 $('bQuitter').onclick = () => document.exitFullscreen();
