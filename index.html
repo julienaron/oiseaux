@@ -2,51 +2,53 @@
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Oiseaux du jardin</title>
-<meta name="theme-color" content="#1f3a34"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone-192.png">
-<style>
-:root{--nuit:#1f3a34;--fond:#f1efe7;--carte:#fff;--encre:#1d2b27;--gris:#58665f;--trait:#d3d3c6;--roux:#b84a16;--sur:#fff}
-@media(prefers-color-scheme:dark){:root{--fond:#14211e;--carte:#1e2f2a;--encre:#edece2;--gris:#a5b3ac;--trait:#34483f;--roux:#f08a52;--sur:#22120a}}
-*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--fond);color:var(--encre);font:17px/1.45 system-ui,sans-serif;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
-main,header{max-width:720px;margin:auto}
-header{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
-h1{font-size:20px;margin:0}h2{font-size:20px;margin:28px 0 10px}p{margin:0 0 12px}
-button,.btn{font:inherit;font-weight:600;min-height:48px;padding:10px 18px;border-radius:12px;border:1px solid var(--trait);background:var(--carte);color:var(--encre);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
-.pr{background:var(--roux);color:var(--sur);border-color:transparent}button:disabled{opacity:.5}
-:focus-visible{outline:3px solid var(--roux);outline-offset:2px}
-.ecran{position:relative;background:var(--nuit);aspect-ratio:16/9;color:#f1efe7}
-video{width:100%;height:100%;object-fit:contain;display:block}
-.voile{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;text-align:center;padding:16px;background:var(--nuit)}
-.voile p{margin:0;max-width:34ch}
-section{padding:0 16px}.act{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px 16px 0}.act .pr{grid-column:1/-1;min-height:58px;font-size:19px}
-.gris{color:var(--gris);font-size:15px}
-.esp{list-style:none;margin:0;padding:0}.esp li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--trait);padding:9px 0}
-.esp i{color:var(--gris);font-size:15px;display:block}.esp b{font-variant-numeric:tabular-nums}
-.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:18px}
-.gal button{display:block;padding:0;text-align:left;overflow:hidden;font-weight:400}.gal img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
-.gal span{display:block;padding:8px 10px;font-size:15px;line-height:1.3}.gal strong{display:block;font-size:16px}
-dialog{border:0;border-radius:18px;background:var(--fond);color:var(--encre);padding:18px;width:min(560px,calc(100vw - 20px));max-height:92dvh;overflow:auto}
-dialog::backdrop{background:rgb(10 20 17/.7)}dialog h2{margin-top:0}
-#grande{width:100%;max-height:44dvh;object-fit:contain;border-radius:10px;background:var(--nuit);display:block}
-.bande{display:flex;gap:6px;overflow-x:auto;padding:8px 2px}.bande button{padding:0;min-height:0;flex:0 0 76px;overflow:hidden;border-width:3px}.bande button[aria-pressed=true]{border-color:var(--roux)}.bande img{width:100%;display:block}
-.prop{display:grid;gap:8px;margin:12px 0}.prop button{justify-content:space-between;text-align:left;gap:10px}.prop button[aria-pressed=true]{outline:3px solid var(--roux)}.prop small{font-weight:400;color:var(--gris);display:block}
-label{display:block;font-weight:600;margin:12px 0}input,textarea{font:inherit;width:100%;min-height:48px;padding:10px 12px;border-radius:10px;border:1px solid var(--gris);background:var(--carte);color:var(--encre);margin-top:4px;display:block}
-.bas{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.bas>*{flex:1 1 140px}
-</style></head><body>
-<header><h1>Oiseaux du jardin</h1><button id="bReg">Réglages</button></header>
+<meta name="theme-color" content="#e7e3f4"><meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone-192.png"><link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<svg hidden><defs>
+<symbol id="rouge" viewBox="0 0 80 72"><path d="M56 40l22 8-20 6z" fill="#7a5a46"/><path d="M12 34C12 16 26 6 40 6s26 12 26 32-13 28-27 28S12 54 12 34z" fill="#8f6b53"/><path d="M12 33c0-15 10-23 20-23 9 0 13 7 12 17-1 12-9 21-22 22-6-3-10-8-10-16z" fill="#f08a4b"/><path d="M22 49c12-1 21-10 22-22 6 14 2 31-9 39-7-2-12-9-13-17z" fill="#fff6ea"/><path d="M46 32c12-2 20 6 20 14-8 8-22 6-26-2-1-6 2-11 6-12z" fill="#7a5a46"/><path d="M13 27L3 31l10 4z" fill="#4a3b52"/><circle cx="26" cy="24" r="3.6" fill="#33264f"/><circle cx="25" cy="23" r="1.2" fill="#fff"/><path d="M34 65v6M43 65v6" stroke="#4a3b52" stroke-width="2.4" stroke-linecap="round"/></symbol>
+<symbol id="i-maison" viewBox="0 0 32 32"><path d="M4 15L16 5l12 10M7 13v14h18V13" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="19" r="4" fill="currentColor"/></symbol>
+<symbol id="i-pattes" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11.5" fill="none" stroke="currentColor" stroke-width="2.8"/><path d="M16 9v7l5 3" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-album" viewBox="0 0 32 32"><path d="M16 8c-3-2.500-7-3-12-2.500V25c5-.5 9 0 12 2.500 3-2.500 7-3 12-2.500V5.500C23 5 19 5.500 16 8zm0 0v19" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/></symbol>
+<symbol id="i-retour" viewBox="0 0 32 32"><path d="M20 6L10 16l10 10" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-son" viewBox="0 0 32 32"><path d="M5 12v8h5l7 6V6l-7 6z" fill="currentColor"/><path d="M21 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/></symbol>
+<symbol id="i-maj" viewBox="0 0 32 32"><path d="M26 16a10 10 0 1 1-3-7.200M24 4v6h-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-reg" viewBox="0 0 32 32"><path d="M5 10h13M26 10h1M5 22h1M14 22h13" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="22" cy="10" r="3.600" fill="none" stroke="currentColor" stroke-width="2.800"/><circle cx="10" cy="22" r="3.600" fill="none" stroke="currentColor" stroke-width="2.800"/></symbol>
+</defs></svg>
+
 <main>
-<div class="ecran"><video id="v" playsinline muted></video><div class="voile" id="voile"><p id="etat" role="status"></p><button class="pr" id="bVoir">Voir la caméra</button></div></div>
-<div class="act"><button class="pr" id="bGarder" disabled>Garder l'oiseau</button><button id="bSon">Activer le son</button><label class="btn" style="margin:0" for="fPhoto">Ajouter une photo</label><input type="file" id="fPhoto" accept="image/*" hidden></div>
-<section><h2>Carnet</h2><p class="gris" id="resume"></p><ul class="esp" id="especes"></ul><div class="gal" id="gal"></div></section>
+<section id="p-camera" class="page">
+  <header><div><h1 id="bonjour">Bonjour</h1><p id="mot"></p></div><button class="rond" id="bReg" aria-label="Réglages"><svg><use href="#i-reg"/></svg></button></header>
+  <div class="maison">
+    <svg class="toit" viewBox="0 0 360 96" aria-hidden="true"><path d="M8 90L172 22q8-4 16 0l164 68z" fill="#b98757"/><path d="M6 90L171 20q9-4 18 0l165 70" fill="none" stroke="#8c5f3a" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M96 62h168M58 78h244" stroke="#a37446" stroke-width="2.500" stroke-linecap="round"/><use href="#rouge" x="196" y="-12" width="54" height="48"/></svg>
+    <div class="cadre"><video id="v" playsinline muted></video>
+      <div class="voile" id="voile"><svg class="petit"><use href="#rouge"/></svg><p id="etat" role="status"></p><button class="plein" id="bVoir">Regarder la caméra</button></div>
+      <button class="rond surimage" id="bSon" aria-label="Activer le son" aria-pressed="false" hidden><svg><use href="#i-son"/></svg></button>
+      <span class="rec" id="rec" hidden></span></div>
+    <div class="planche" aria-hidden="true"></div>
+  </div>
+  <div class="actions"><button class="plein grand" id="bGarder" disabled>Prendre une photo</button><button id="bFilmer" disabled>Filmer</button><label class="bouton" for="fPhoto">Depuis mes photos</label><input type="file" id="fPhoto" accept="image/*" hidden></div>
+  <div id="conseil"></div>
+</section>
+
+<section id="p-passages" class="page" hidden>
+  <header><div><h1>Passages</h1><p>Ce que la caméra a vu toute seule</p></div><button class="rond" id="bMaj" aria-label="Actualiser"><svg><use href="#i-maj"/></svg></button></header>
+  <div id="listePassages"></div>
+  <h2>Mes films</h2><div id="films"></div>
+</section>
+
+<section id="p-album" class="page" hidden>
+  <header><div><h1>Mon album</h1><p id="compte"></p></div></header>
+  <div class="jauge" aria-hidden="true"><i id="jauge"></i></div>
+  <div id="inconnus"></div>
+  <div class="tri" role="group" aria-label="Oiseaux affichés"><button data-tri="tous" aria-pressed="true">Tous</button><button data-tri="vus" aria-pressed="false">Déjà vus</button><button data-tri="saison" aria-pressed="false">En ce moment</button></div>
+  <div class="album" id="album"></div>
+</section>
 </main>
-<dialog id="dOiseau"><h2 id="titre"></h2><img id="grande" alt="Photo de l'oiseau"><div class="bande" id="bande"></div>
-<p class="gris" id="infoIA" role="status" style="margin-top:10px"></p><div class="prop" id="prop"></div>
-<label>Espèce<input id="espece" list="liste" autocomplete="off" placeholder="Laisser vide si inconnue"></label><datalist id="liste"></datalist>
-<label>Note<input id="note" autocomplete="off"></label>
-<div class="bas"><button class="pr" id="bEnr">Enregistrer</button><button id="bPart">Envoyer à Merlin ou Lens</button><button id="bSup">Supprimer</button><button id="bFer">Fermer</button></div></dialog>
-<dialog id="dReg"><h2>Réglages</h2><p>Saisissez le code choisi à l'installation du serveur. Il reste sur ce téléphone.</p>
-<label>Code d'accès<input id="code" type="password" autocomplete="off"></label><p class="gris" id="test" role="status"></p>
-<div class="bas"><button class="pr" id="bTest">Enregistrer et tester</button><button id="bFerR">Fermer</button></div>
-<h2 style="margin-top:26px">Sauvegarde</h2><p class="gris">Le carnet n'existe que sur ce téléphone. Gardez-en une copie de temps en temps.</p>
-<div class="bas"><button id="bExp">Exporter le carnet</button><label class="btn" style="margin:0" for="fImp">Restaurer une copie</label><input type="file" id="fImp" accept="application/json,.json" hidden></div></dialog>
-<script src="hls.min.js"></script><script src="app.js"></script></body></html>
+
+<nav><button data-page="camera" aria-current="page"><svg><use href="#i-maison"/></svg>Caméra</button><button data-page="passages"><svg><use href="#i-pattes"/></svg>Passages</button><button data-page="album"><svg><use href="#i-album"/></svg>Album</button></nav>
+
+<dialog id="feuille" aria-labelledby="fTitre"><div class="barre"><button class="rond" id="bRetour" aria-label="Retour"><svg><use href="#i-retour"/></svg></button><h2 id="fTitre"></h2></div><div id="contenu"></div></dialog>
+<div id="annonce" role="status" aria-live="polite"></div>
+<script src="hls.min.js"></script><script src="oiseaux.js"></script><script src="reconnaitre.js"></script><script src="app.js"></script></body></html>

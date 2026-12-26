@@ -1,5 +1,6 @@
 // Serveur « oiseaux » : garde les clés Tuya hors du téléphone, ouvre le direct, identifie les oiseaux.
 // Secrets : OISEAUX_CODE, TUYA_CLIENT_ID, TUYA_CLIENT_SECRET ; facultatifs : ANTHROPIC_API_KEY, OISEAUX_MODELE, TUYA_BASE
+import { creerPassages } from "./passages.ts";
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -52,7 +53,7 @@ async function tuya(method: string, path: string, body?: unknown) {
 type Appareil = { id: string; nom: string; enLigne: boolean; categorie: string; camera: boolean };
 async function cameras(): Promise<Appareil[]> {
   const r = await tuya("GET", "/v1.0/iot-01/associated-users/devices?size=100");
-  return (r.devices ?? []).map((d: Record<string, unknown>) => ({ id: d.id, nom: d.name, enLigne: d.online, categorie: d.category, camera: d.category === "sp" }) as Appareil);
+  return (r.devices ?? []).map((d: Record<string, unknown>) => ({ id: d.id, nom: d.name, enLigne: d.online, categorie: d.category, camera: ["sp", "dghsxj"].includes(String(d.category)) }) as Appareil);
 }
 async function direct(demande?: string) {
   const l = await cameras();
@@ -85,6 +86,7 @@ async function relais(req: Request, q: URLSearchParams, base: string) {
   if (!env("OISEAUX_CODE") || !(fin > Date.now()) || !egal(await lien(base, u, fin), `${base}?u=${encodeURIComponent(u)}&f=${fin}&s=${q.get("s")}`)) {
     throw new Err("lien", "Lien vidéo expiré.", 403);
   }
+  if (u.startsWith("image:")) return await imagePassage(u.slice(6));
   const range = req.headers.get("range");
   const r = await fetch(u, { headers: range ? { range } : {}, signal: AbortSignal.timeout(25000) });
   const type = r.headers.get("content-type") ?? "";
@@ -133,6 +135,8 @@ async function identifier(image: string, mois: string) {
   try { return JSON.parse(m![0]); } catch { throw new Err("ia", "Réponse illisible, réessayez.", 502); }
 }
 
+const { passages, imagePassage } = creerPassages({ tuya, cameras, lien, Err, CORS });
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   try {
@@ -149,6 +153,7 @@ Deno.serve(async (req) => {
       const d = await direct(b.id);
       return json({ nom: d.nom, url: d.url, relais: await lien(base, d.url, Date.now() + 600_000) });
     }
+    if (b.action === "passages") return json(await passages(base));
     if (b.action === "identifier") return json(await identifier(b.image, b.mois));
     throw new Err("action", "Action inconnue.");
   } catch (e) {
