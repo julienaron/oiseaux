@@ -507,9 +507,9 @@ const OISEAUX = [
   "nid": "Dans une loge creusée dans un arbre.",
   "secret": "Sa langue collante dépasse son bec d'une dizaine de centimètres.",
   "photos": [
-   "Steven Schulting (CC BY-NC)",
+   "Andrea Poggi (CC BY)",
    "toppieronnie77 (CC BY-NC)",
-   "Andrea Poggi (CC BY)"
+   "Steven Schulting (CC BY-NC)"
   ],
   "chant": "bettina149"
  },

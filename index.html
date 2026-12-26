@@ -1,53 +1,64 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8">
+<html lang="fr" data-ciel="jour" data-page="camera"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Oiseaux du jardin</title>
-<meta name="theme-color" content="#e7e3f4"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#5fb0df"><meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone-192.png"><link rel="apple-touch-icon" href="icone-192.png">
-<link rel="stylesheet" href="style.css">
+<link rel="preload" href="young-serif.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"><script src="ciel.js"></script>
 </head><body>
 <svg hidden><defs>
-<symbol id="rouge" viewBox="0 0 80 72"><path d="M56 40l22 8-20 6z" fill="#7a5a46"/><path d="M12 34C12 16 26 6 40 6s26 12 26 32-13 28-27 28S12 54 12 34z" fill="#8f6b53"/><path d="M12 33c0-15 10-23 20-23 9 0 13 7 12 17-1 12-9 21-22 22-6-3-10-8-10-16z" fill="#f08a4b"/><path d="M22 49c12-1 21-10 22-22 6 14 2 31-9 39-7-2-12-9-13-17z" fill="#fff6ea"/><path d="M46 32c12-2 20 6 20 14-8 8-22 6-26-2-1-6 2-11 6-12z" fill="#7a5a46"/><path d="M13 27L3 31l10 4z" fill="#4a3b52"/><circle cx="26" cy="24" r="3.6" fill="#33264f"/><circle cx="25" cy="23" r="1.2" fill="#fff"/><path d="M34 65v6M43 65v6" stroke="#4a3b52" stroke-width="2.4" stroke-linecap="round"/></symbol>
-<symbol id="i-maison" viewBox="0 0 32 32"><path d="M4 15L16 5l12 10M7 13v14h18V13" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="19" r="4" fill="currentColor"/></symbol>
-<symbol id="i-pattes" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11.5" fill="none" stroke="currentColor" stroke-width="2.8"/><path d="M16 9v7l5 3" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-<symbol id="i-album" viewBox="0 0 32 32"><path d="M16 8c-3-2.500-7-3-12-2.500V25c5-.5 9 0 12 2.500 3-2.500 7-3 12-2.500V5.500C23 5 19 5.500 16 8zm0 0v19" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/></symbol>
-<symbol id="i-retour" viewBox="0 0 32 32"><path d="M20 6L10 16l10 10" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-<symbol id="i-son" viewBox="0 0 32 32"><path d="M5 12v8h5l7 6V6l-7 6z" fill="currentColor"/><path d="M21 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/></symbol>
-<symbol id="i-maj" viewBox="0 0 32 32"><path d="M26 16a10 10 0 1 1-3-7.200M24 4v6h-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-<symbol id="i-reg" viewBox="0 0 32 32"><path d="M5 10h13M26 10h1M5 22h1M14 22h13" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="22" cy="10" r="3.600" fill="none" stroke="currentColor" stroke-width="2.800"/><circle cx="10" cy="22" r="3.600" fill="none" stroke="currentColor" stroke-width="2.800"/></symbol>
+<symbol id="i-fenetre" viewBox="0 0 32 32"><path d="M10 6h12v20H10zM16 6v20M10 16h12M10 7L4 9v16l6 1M22 7l6 2v16l-6 1" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></symbol>
+<symbol id="i-heure" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11.500" fill="none" stroke="currentColor" stroke-width="2.500"/><path d="M16 9v7l5 3" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-timbre" viewBox="0 0 32 32"><path d="M6 5h20v22H6z" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="3.200 2.200"/><path d="M11 20c0-5 3-8 7-8 2 0 3 1 3 2l2 1-2 1c0 4-3 6-6 6-2 0-4-1-4-2z" fill="currentColor"/></symbol>
+<symbol id="i-retour" viewBox="0 0 32 32"><path d="M20 6L10 16l10 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-son" viewBox="0 0 32 32"><path d="M5 12v8h5l7 6V6l-7 6z" fill="currentColor"/><path d="M21 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/></symbol>
+<symbol id="i-muet" viewBox="0 0 32 32"><path d="M5 12v8h5l7 6V6l-7 6z" fill="currentColor"/><path d="M22 13l6 6M28 13l-6 6" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/></symbol>
+<symbol id="i-film" viewBox="0 0 32 32"><rect x="4" y="9" width="17" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2.500"/><path d="M21 14l7-4v12l-7-4z" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linejoin="round"/></symbol>
+<symbol id="i-grand" viewBox="0 0 32 32"><path d="M12 5H5v7M20 5h7v7M12 27H5v-7M20 27h7v-7" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-volets" viewBox="0 0 32 32"><path d="M5 5h10v22H5zM17 5h10v22H17zM8 11h4M8 16h4M8 21h4M20 11h4M20 16h4M20 21h4" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-reg" viewBox="0 0 32 32"><path d="M5 10h13M26 10h1M5 22h1M14 22h13" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/><circle cx="22" cy="10" r="3.600" fill="none" stroke="currentColor" stroke-width="2.500"/><circle cx="10" cy="22" r="3.600" fill="none" stroke="currentColor" stroke-width="2.500"/></symbol>
+<symbol id="i-maj" viewBox="0 0 32 32"><path d="M26 16a10 10 0 1 1-3-7.200M24 4v6h-6" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-plus" viewBox="0 0 32 32"><path d="M16 6v20M6 16h20" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+<symbol id="pin" viewBox="0 0 140 150" overflow="visible"><path d="M66 150L68 80Q58 62 44 54L48 51Q62 58 70 70Q78 58 94 50L97 53Q82 62 74 80L76 150z"/><path d="M8 54Q4 34 26 30Q34 12 60 16Q78 4 96 16Q122 16 124 32Q142 38 134 54Q100 60 70 56Q36 60 8 54z"/></symbol>
 </defs></svg>
+
+<div class="ciel" aria-hidden="true"><div class="etoiles" id="etoiles"></div><div class="astre" id="astre"></div><div class="nuages"><i></i><i></i><i></i></div>
+  <svg class="collines c1" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 70L46 34 84 50 130 8 170 26 214 0 262 32 306 12 350 44 400 24V120H0z"/></svg>
+  <svg class="collines c2" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 60Q60 20 130 44T260 34 400 56V120H0z"/></svg>
+  <svg class="pins" viewBox="0 0 400 130" preserveAspectRatio="xMidYMax meet"><use href="#pin" x="296" y="8" width="84" height="90"/><path d="M42 118Q36 70 48 26 60 70 54 118zM66 118Q61 84 70 52 79 84 75 118z"/></svg>
+  <svg class="collines c3" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 40Q90 4 210 30T400 22V120H0z"/></svg>
+  <div class="vols" id="vols"></div></div>
 
 <main>
 <section id="p-camera" class="page">
   <header><div><h1 id="bonjour">Bonjour</h1><p id="mot"></p></div><button class="rond" id="bReg" aria-label="Réglages"><svg><use href="#i-reg"/></svg></button></header>
-  <div class="maison">
-    <svg class="toit" viewBox="0 0 360 96" aria-hidden="true"><path d="M8 90L172 22q8-4 16 0l164 68z" fill="#b98757"/><path d="M6 90L171 20q9-4 18 0l165 70" fill="none" stroke="#8c5f3a" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M96 62h168M58 78h244" stroke="#a37446" stroke-width="2.500" stroke-linecap="round"/><use href="#rouge" x="196" y="-12" width="54" height="48"/></svg>
-    <div class="cadre"><video id="v" playsinline muted></video>
-      <div class="voile" id="voile"><svg class="petit"><use href="#rouge"/></svg><p id="etat" role="status"></p><button class="plein" id="bVoir">Regarder la caméra</button></div>
-      <button class="rond surimage" id="bSon" aria-label="Activer le son" aria-pressed="false" hidden><svg><use href="#i-son"/></svg></button>
-      <span class="rec" id="rec" hidden></span></div>
-    <div class="planche" aria-hidden="true"></div>
+  <div class="facade">
+    <div class="tuiles" aria-hidden="true"></div>
+    <div class="fenetre" id="fenetre" data-etat="ferme">
+      <div class="cadre" id="cadre"><video id="v" playsinline muted></video><span class="rec" id="rec" hidden></span><button class="rond quitter" id="bQuitter" aria-label="Quitter le grand écran"><svg><use href="#i-retour"/></svg></button></div>
+      <div class="volet g" aria-hidden="true"><div class="lames"></div><u></u><u></u></div><div class="volet d" aria-hidden="true"><div class="lames"></div><u></u><u></u></div>
+      <div class="ecriteau" id="ecriteau"><p id="etat" role="status"></p><button class="plein" id="bVoir">Ouvrir les volets</button></div>
+    </div>
+    <div class="appui" aria-hidden="true"><div class="pot" id="pot1"></div><div class="pot" id="pot2"></div></div>
+    <button class="plein grand" id="bGarder" disabled>Prendre une photo</button>
+    <div class="outils"><button id="bFilmer" disabled><svg><use href="#i-film"/></svg><span>Filmer</span></button><button id="bSon" aria-pressed="false" disabled><svg><use href="#i-muet"/></svg><span>Son</span></button><button id="bGrand" disabled><svg><use href="#i-grand"/></svg><span>Agrandir</span></button><button id="bFermer" disabled><svg><use href="#i-volets"/></svg><span>Fermer</span></button></div>
+    <div id="conseil"></div>
   </div>
-  <div class="actions"><button class="plein grand" id="bGarder" disabled>Prendre une photo</button><button id="bFilmer" disabled>Filmer</button><label class="bouton" for="fPhoto">Depuis mes photos</label><input type="file" id="fPhoto" accept="image/*" hidden></div>
-  <div id="conseil"></div>
 </section>
 
 <section id="p-passages" class="page" hidden>
   <header><div><h1>Passages</h1><p>Ce que la caméra a vu toute seule</p></div><button class="rond" id="bMaj" aria-label="Actualiser"><svg><use href="#i-maj"/></svg></button></header>
-  <div id="listePassages"></div>
-  <h2>Mes films</h2><div id="films"></div>
+  <div class="papier"><div id="listePassages"></div><h2>Mes films</h2><div id="films"></div></div>
 </section>
 
 <section id="p-album" class="page" hidden>
-  <header><div><h1>Mon album</h1><p id="compte"></p></div></header>
-  <div class="jauge" aria-hidden="true"><i id="jauge"></i></div>
-  <div id="inconnus"></div>
-  <div class="tri" role="group" aria-label="Oiseaux affichés"><button data-tri="tous" aria-pressed="true">Tous</button><button data-tri="vus" aria-pressed="false">Déjà vus</button><button data-tri="saison" aria-pressed="false">En ce moment</button></div>
-  <div class="album" id="album"></div>
+  <header><div><h1>Ma collection</h1><p id="compte"></p></div><label class="rond" for="fPhoto" role="button" aria-label="Ajouter une photo de mon téléphone"><svg><use href="#i-plus"/></svg></label><input type="file" id="fPhoto" accept="image/*" hidden></header>
+  <div class="papier album"><div class="tri" role="group" aria-label="Oiseaux affichés"><button data-tri="tous" aria-pressed="true">L'album</button><button data-tri="vus" aria-pressed="false">Déjà vus</button><button data-tri="saison" aria-pressed="false">Ce mois-ci</button></div>
+  <div id="inconnus"></div><div class="onglets" id="onglets" role="tablist" aria-label="Pages de l'album"></div><div id="album"></div></div>
 </section>
 </main>
 
-<nav><button data-page="camera" aria-current="page"><svg><use href="#i-maison"/></svg>Caméra</button><button data-page="passages"><svg><use href="#i-pattes"/></svg>Passages</button><button data-page="album"><svg><use href="#i-album"/></svg>Album</button></nav>
+<nav><button data-page="camera" aria-current="page"><svg><use href="#i-fenetre"/></svg>Caméra</button><button data-page="passages"><svg><use href="#i-heure"/></svg>Passages</button><button data-page="album"><svg><use href="#i-timbre"/></svg>Album</button></nav>
 
 <dialog id="feuille" aria-labelledby="fTitre"><div class="barre"><button class="rond" id="bRetour" aria-label="Retour"><svg><use href="#i-retour"/></svg></button><h2 id="fTitre"></h2></div><div id="contenu"></div></dialog>
 <div id="annonce" role="status" aria-live="polite"></div>

@@ -4,15 +4,26 @@ const SERVEUR = DEV ? 'http://localhost:9002' : 'https://qxehwttangniwezajdqv.su
 const $ = id => document.getElementById(id);
 const parNom = new Map(OISEAUX.map(o => [o.nom, o]));
 const SAISONS = { annee: 'Toute l\'année en Provence', hiver: 'Surtout en hiver, d\'octobre à mars', ete: 'Au printemps et en été' };
+const PAGES = [
+  ['Les tout petits', '#2f6fa8', ['Mésange charbonnière', 'Mésange bleue', 'Mésange huppée', 'Mésange noire', 'Mésange à longue queue', 'Roitelet à triple bandeau', 'Troglodyte mignon', 'Pouillot véloce', 'Grimpereau des jardins']],
+  ['Les chanteurs', '#b5452b', ['Rougegorge familier', 'Merle noir', 'Grive musicienne', 'Rougequeue noir', 'Rougequeue à front blanc', 'Fauvette à tête noire', 'Fauvette mélanocéphale', 'Accenteur mouchet', 'Bruant zizi']],
+  ['Les croqueurs de graines', '#8a6414', ['Moineau domestique', 'Moineau friquet', 'Pinson des arbres', 'Pinson du Nord', 'Chardonneret élégant', 'Verdier d\'Europe', 'Serin cini', 'Tarin des aulnes', 'Grosbec casse-noyaux']],
+  ['Les costauds', '#3f6b4c', ['Pic épeiche', 'Pic vert', 'Geai des chênes', 'Pie bavarde', 'Choucas des tours', 'Étourneau sansonnet', 'Tourterelle turque', 'Pigeon ramier', 'Goéland leucophée']],
+  ['Les originaux', '#6b4a8c', ['Huppe fasciée', 'Guêpier d\'Europe', 'Petit-duc scops', 'Hirondelle rustique', 'Sittelle torchepot', 'Bergeronnette grise']]];
+const couleur = o => PAGES.find(p => p[2].includes(o.nom))?.[1] || '#1b566f';
 const img = (o, n = 1) => `oiseaux/${o.id}-${n}.webp`;
 function h(tag, p = {}, ...enfants) {
   const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(p)) if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
+  for (const [k, v] of Object.entries(p)) if (k.startsWith('on')) e[k] = v; else if (k.startsWith('aria-')) e.setAttribute(k, v); else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
   e.append(...enfants.flat().filter(x => x != null && x !== false)); return e;
 }
 const date = (t, o = { day: 'numeric', month: 'long', year: 'numeric' }) => new Date(t).toLocaleDateString('fr-FR', o);
-const heure = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
+const heure = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ').replace(/^0/, '');
 const maj = t => t[0].toUpperCase() + t.slice(1);
+const doux = matchMedia('(prefers-reduced-motion:reduce)');
+// Passage animé d'une vue à l'autre ; sans prise en charge, on change simplement de vue.
+const fondu = f => { if (!document.startViewTransition || document.hidden) return f(); const t = document.startViewTransition(f); t.finished.catch(() => {}); t.ready.catch(() => {}); return t.updateCallbackDone; };
+const svg = (nom, attrs, dedans) => { const e = document.createElementNS('http://www.w3.org/2000/svg', nom); for (const k in attrs) e.setAttribute(k, attrs[k]); if (dedans) e.innerHTML = dedans; return e; };
 let tAnn; function annonce(t) { $('annonce').textContent = t; clearTimeout(tAnn); tAnn = setTimeout(() => $('annonce').textContent = '', 4000); }
 
 // ---------- Mémoire du téléphone ----------
@@ -38,29 +49,37 @@ async function api(action, plus) {
 // ---------- Pages ----------
 let page = 'camera';
 function aller(p) {
-  page = p; for (const s of document.querySelectorAll('.page')) s.hidden = s.id !== 'p-' + p;
+  if (p === page && !$('p-' + p).hidden) return scrollTo({ top: 0, behavior: 'smooth' });
+  fondu(async () => {
+  page = p; document.documentElement.dataset.page = p; for (const s of document.querySelectorAll('.page')) s.hidden = s.id !== 'p-' + p;
   for (const b of document.querySelectorAll('nav button')) b.dataset.page === p ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   scrollTo(0, 0);
   if (p !== 'camera' && enMarche()) stop('');
   if (p === 'passages') { films(); if (!dernierChargement || Date.now() - dernierChargement > 120000) passages(); }
-  if (p === 'album') album();
+  if (p === 'album') await album();
+  });
 }
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => aller(b.dataset.page);
 
 // La feuille : une seule fenêtre pour tout le détail, que la touche retour du téléphone sait fermer.
-const F = $('feuille'); let pile = [], tour = 0, son;
-function peindre({ titre, contenu }) { tour++; son?.pause(); $('fTitre').textContent = titre; $('contenu').replaceChildren(...[contenu].flat().filter(Boolean)); F.scrollTop = 0; }
-function ouvrir(titre, contenu, remplacer) { const v = { titre, contenu }; if (remplacer && pile.length) pile[pile.length - 1] = v; else { pile.push(v); history.pushState({ n: pile.length }, ''); } peindre(v); if (!F.open) F.showModal(); }
+const F = $('feuille'); let pile = [], tour = 0, son, derniere;
+function peindre({ titre, contenu }) { son?.pause(); $('fTitre').textContent = titre; derniere = pile.at(-1)?.oiseau; $('contenu').replaceChildren(...[contenu].flat().filter(Boolean)); F.scrollTop = 0; }
+function ouvrir(titre, contenu, remplacer, depuis, oiseau) {
+  const v = { titre, contenu, oiseau }; if (remplacer && pile.length) pile[pile.length - 1] = v; else { pile.push(v); history.pushState({ n: pile.length }, ''); }
+  tour++; if (depuis) depuis.style.viewTransitionName = 'timbre';
+  return fondu(() => { if (depuis) depuis.style.viewTransitionName = ''; peindre(v); if (!F.open) F.showModal(); });
+}
 function fermer() { if (pile.length) history.go(-pile.length); }
-addEventListener('popstate', e => { pile.length = Math.min(pile.length, e.state?.n || 0); if (pile.length) peindre(pile.at(-1)); else { tour++; son?.pause(); if (F.open) F.close(); if (page === 'album') album(); } });
+addEventListener('popstate', e => { pile.length = Math.min(pile.length, e.state?.n || 0); tour++; if (pile.length) peindre(pile.at(-1)); else { const o = derniere; let c; fondu(async () => { tour++; son?.pause(); if (F.open) F.close(); if (page === 'album') { await album(true); c = o && [...document.querySelectorAll('[data-oiseau]')].find(x => x.dataset.oiseau === o)?.firstElementChild; if (c) { c.style.viewTransitionName = 'timbre'; setTimeout(() => c.style.viewTransitionName = '', 700); } } }); } derniere = pile.at(-1)?.oiseau; });
 $('bRetour').onclick = () => history.back(); F.addEventListener('cancel', e => { e.preventDefault(); history.back(); });
 F.addEventListener('close', () => { if (pile.length) fermer(); });
 
 // ---------- Direct ----------
 const v = $('v'); let hls, minuteur, tampon = [], prise, essai = 0;
-const enMarche = () => !!hls || $('voile').classList.contains('attend');
-function voile(t, bouton, action) { $('voile').hidden = false; $('voile').classList.toggle('attend', !bouton); $('etat').textContent = t; $('bVoir').hidden = !bouton; $('bVoir').textContent = bouton || ''; $('bVoir').onclick = action || voir; $('bSon').hidden = true; }
-function stop(t, b = 'Regarder la caméra', a) { essai++; finFilm(); hls?.destroy(); hls = null; clearInterval(prise); clearTimeout(minuteur); v.removeAttribute('src'); v.load(); $('bGarder').disabled = $('bFilmer').disabled = true; tampon = []; if (t != null) voile(t, b, a); }
+const fen = $('fenetre'), enMarche = () => !!hls || fen.dataset.etat === 'attend';
+function voile(t, bouton, action) { fen.dataset.etat = bouton ? 'ferme' : 'attend'; $('etat').textContent = t; $('bVoir').hidden = !bouton; $('bVoir').textContent = bouton || ''; $('bVoir').onclick = action || voir; }
+const outils = oui => { for (const b of ['bGarder', 'bFilmer', 'bSon', 'bGrand', 'bFermer']) $(b).disabled = !oui; if (oui && (!window.MediaRecorder || !(v.captureStream || v.mozCaptureStream))) $('bFilmer').disabled = true; };
+let tVide; function stop(t, b = 'Ouvrir les volets', a) { essai++; const n = essai; finFilm(); clearInterval(prise); clearTimeout(minuteur); v.pause(); hls?.destroy(); hls = null; clearTimeout(tVide); tVide = setTimeout(() => { if (n === essai) { v.removeAttribute('src'); v.load(); } }, 1200); outils(false); tampon = []; if (document.fullscreenElement) document.exitFullscreen(); if (t != null) voile(t, b, a); }
 function jouer(u, n) {
   return new Promise((ok, ko) => {
     const fin = e => { clearTimeout(t); v.removeEventListener('playing', bon); e ? ko(e) : ok(); };
@@ -68,7 +87,7 @@ function jouer(u, n) {
     v.addEventListener('playing', bon);
     if (!window.Hls?.isSupported()) return fin(new Error('Ce téléphone ne sait pas lire la caméra. Essayez avec Chrome.'));
     hls?.destroy(); hls = new Hls({ liveSyncDurationCount: 2, manifestLoadingMaxRetry: 4 });
-    hls.on(Hls.Events.ERROR, (_, d) => { if (!d.fatal || n !== essai) return; if (v.readyState > 2 && !v.paused) stop('L\'image s\'est arrêtée.', 'Reprendre'); else fin(new Error('L\'image n\'arrive pas pour le moment.')); });
+    hls.on(Hls.Events.ERROR, (_, d) => { if (!d.fatal || n !== essai) return; if (v.readyState > 2 && !v.paused) stop('L\'image s\'est arrêtée.', 'Rouvrir les volets'); else fin(new Error('L\'image n\'arrive pas pour le moment.')); });
     hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
     hls.loadSource(u); hls.attachMedia(v);
   });
@@ -80,18 +99,21 @@ async function voir() {
     const d = await api('direct'); if (n !== essai) return;
     try { await jouer(d.url, n); } catch { if (n !== essai) return; await jouer(d.relais, n); }
     if (n !== essai) return;
-    $('voile').hidden = true; $('voile').classList.remove('attend'); $('bGarder').disabled = false; $('bFilmer').disabled = !window.MediaRecorder || !(v.captureStream || v.mozCaptureStream); $('bSon').hidden = false;
+    fen.dataset.etat = 'ouvert'; outils(true); navigator.vibrate?.(12);
     prise = setInterval(() => { const c = image(v, 1280); if (c) { tampon.push(c); if (tampon.length > 7) tampon.shift(); } }, 1000);
-    minuteur = setTimeout(() => stop('Pause, pour laisser la caméra se reposer.', 'Reprendre'), 180000);
+    minuteur = setTimeout(() => stop('La caméra se repose un peu.', 'Rouvrir les volets'), 180000);
   } catch (e) { if (n === essai) stop(e.message, e.code === 'code' ? 'Entrer le code' : 'Réessayer', e.code === 'code' ? bienvenue : voir); }
 }
-v.addEventListener('loadedmetadata', () => { if (v.videoWidth) v.parentElement.style.aspectRatio = Math.max(1, Math.min(1.9, v.videoWidth / v.videoHeight)); });
-$('bSon').onclick = () => { v.muted = !v.muted; $('bSon').setAttribute('aria-pressed', !v.muted); $('bSon').setAttribute('aria-label', v.muted ? 'Activer le son' : 'Couper le son'); };
-document.addEventListener('visibilitychange', () => { if (document.hidden && enMarche()) stop('', 'Regarder la caméra'); });
+v.addEventListener('loadedmetadata', () => { if (v.videoWidth) $('cadre').style.aspectRatio = Math.max(1.05, Math.min(1.8, v.videoWidth / v.videoHeight)); });
+$('bFermer').onclick = () => stop('');
+$('bGrand').onclick = () => { const c = $('cadre'); if (c.requestFullscreen) c.requestFullscreen().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); else v.webkitEnterFullscreen?.(); };
+$('bQuitter').onclick = () => document.exitFullscreen();
+$('bSon').onclick = () => { v.muted = !v.muted; $('bSon').querySelector('use').setAttribute('href', v.muted ? '#i-muet' : '#i-son'); $('bSon').setAttribute('aria-pressed', !v.muted); $('bSon').setAttribute('aria-label', v.muted ? 'Activer le son' : 'Couper le son'); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && enMarche()) stop(''); });
 
 // ---------- Filmer ----------
 let film; const FILM_MAX = 60;
-function finFilm() { if (film) { const f = film; film = null; clearInterval(f.t); if (f.r.state !== 'inactive') f.r.stop(); } $('rec').hidden = true; $('bFilmer').textContent = 'Filmer'; }
+function finFilm() { if (film) { const f = film; film = null; clearInterval(f.t); if (f.r.state !== 'inactive') f.r.stop(); } $('rec').hidden = true; $('bFilmer').lastElementChild.textContent = 'Filmer'; }
 $('bFilmer').onclick = () => {
   if (film) return finFilm();
   try {
@@ -100,7 +122,7 @@ $('bFilmer').onclick = () => {
     r.ondataavailable = e => e.data.size && bouts.push(e.data);
     r.onstop = async () => { if (!bouts.length) return annonce('Le film est vide. Réessayez.'); try { await bd('films', 'readwrite', s => s.put({ id: id(), date: debut, blob: new Blob(bouts, { type: r.mimeType.split(';')[0] || 'video/webm' }), vignette: null })); annonce('Film gardé dans Passages'); if (page === 'passages') films(); } catch { annonce('Plus assez de place pour garder le film.'); } };
     r.start(1000); let s = 0; film = { r, t: setInterval(() => { $('rec').textContent = `Je filme : ${++s} s`; if (s >= FILM_MAX) finFilm(); }, 1000) };
-    $('rec').textContent = 'Je filme'; $('rec').hidden = false; $('bFilmer').textContent = 'Arrêter le film';
+    $('rec').textContent = 'Je filme'; $('rec').hidden = false; $('bFilmer').lastElementChild.textContent = 'Arrêter';
   } catch { annonce('Ce téléphone ne permet pas de filmer.'); }
 };
 async function films() {
@@ -119,7 +141,7 @@ async function passages() {
   const z = $('listePassages'); z.replaceChildren(h('div', { class: 'note' }, h('p', {}, 'Je regarde qui est passé…')));
   try {
     const r = await api('passages'); dernierChargement = Date.now();
-    if (!r.passages.length) return z.replaceChildren(h('div', { class: 'note' }, h('p', {}, r.refus ? 'La caméra ne donne pas encore ses passages.' : 'Aucun passage ces sept derniers jours.'), r.refus && h('p', { class: 'credits' }, r.refus), versSmartLife()));
+    if (!r.passages.length) return z.replaceChildren(h('div', { class: 'note' }, h('p', {}, r.refus ? 'La caméra ne donne pas encore ses passages.' : 'La caméra n\'a signalé aucun passage ces sept derniers jours. Si des oiseaux sont venus, vérifiez dans Smart Life que la détection de mouvement est allumée.'), r.refus && h('p', { class: 'credits' }, r.refus), versSmartLife()));
     const jours = new Map(); for (const p of r.passages) { const j = new Date(p.t).toDateString(); jours.has(j) ? jours.get(j).push(p) : jours.set(j, [p]); }
     const auj = new Date().toDateString(), hier = new Date(Date.now() - 864e5).toDateString();
     z.replaceChildren(...(r.images === true ? [] : [h('div', { class: 'note' }, h('p', {}, 'Voici les heures de passage. Les images restent dans Smart Life pour l\'instant.'), r.refus && h('p', { class: 'credits' }, r.refus), versSmartLife())]),
@@ -158,7 +180,11 @@ function nouvelle(quand, vues, existante) {
       await bd('visites', 'readwrite', s => s.put(existante));
       navigator.storage?.persist?.();
       if (!o) { annonce('Photo gardée dans « À reconnaître »'); return fermer(); }
-      ouvrir(deja ? 'C\'est rangé' : 'Nouvel oiseau', [h('div', { class: 'fete' }, h('img', { src: img(o), alt: '' }), h('h2', {}, o.nom), h('p', {}, deja ? 'Votre photo est dans son album.' : 'Il rejoint votre album. Bravo !')), h('button', { class: 'plein grand', onclick: () => fiche(o, true) }, 'Voir sa page'), h('button', { onclick: fermer }, 'Terminer')], true);
+      const premier = (await visites()).filter(x => x.espece === o.nom).at(-1).date; feuillet = Math.max(0, PAGES.findIndex(p => p[2].includes(o.nom)));
+      const suite = [h('button', { class: 'plein grand', onclick: () => fiche(o, true) }, 'Voir sa page'), h('button', { onclick: fermer }, 'Terminer')];
+      if (deja) return ouvrir('C\'est rangé', [h('div', { class: 'heros' }, timbre(o, premier), h('p', { class: 'voir', style: 'text-align:center' }, 'Une photo de plus dans son album')), ...suite], true);
+      ouvrir('Nouveau timbre', [h('div', { class: 'fete' }, h('div', { class: 'collage' }, trou(o), timbre(o, premier)), h('p', { class: 'voir apres' }, `${o.nom} rejoint votre collection`)), ...suite], true);
+      if (!doux.matches) setTimeout(() => navigator.vibrate?.([16, 60, 10]), 1450);
     } catch { annonce('Plus assez de place pour garder la photo.'); }
   };
   let image2;
@@ -194,32 +220,61 @@ $('bGarder').onclick = () => { const c = image(v, 1280); if (c) nouvelle(Date.no
 async function importer(f) { try { const b = await createImageBitmap(f); nouvelle(f.lastModified || Date.now(), [image(b, 1280)]); } catch { annonce('Cette image ne s\'ouvre pas.'); } }
 $('fPhoto').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importer(f); };
 
+// ---------- Timbres ----------
+function cachet(t) {
+  const d = new Date(t), c = '<circle cx="42" cy="42" r="31"/><circle cx="42" cy="42" r="35.500"/><path d="M79 27q8-6 16 0t16 0M79 38q8-6 16 0t16 0M79 49q8-6 16 0t16 0M79 60q8-6 16 0t16 0"/>';
+  return svg('svg', { class: 'cachet', viewBox: '0 0 112 84', 'aria-hidden': 'true' }, `<g fill="none" class="halo">${c}</g><g fill="none" stroke="currentColor" stroke-width="2">${c}</g><text x="42" y="31">jardin</text><text x="42" y="47" style="font-size:15px">${d.getDate()} ${['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'][d.getMonth()]}</text><text x="42" y="61">${d.getFullYear()}</text>`);
+}
+const timbre = (o, premier) => h('span', { class: 'timbre', style: `--t:${couleur(o)}` }, h('img', { src: img(o), alt: '' }), h('span', {}, o.nom), premier && cachet(premier));
+const trou = o => h('span', { class: 'trou' }, h('img', { src: img(o), alt: '', loading: 'lazy' }), h('span', {}, o.nom));
+
 // ---------- Album ----------
 let tri = 'tous'; const enSaison = o => { const m = new Date().getMonth(); return o.saison === 'annee' || (o.saison === 'hiver' ? m > 8 || m < 3 : m > 2 && m < 9); };
+let feuillet = 0;
 async function album() {
   urls.forEach(URL.revokeObjectURL); urls = [];
-  const l = await visites(), m = new Map(); for (const x of l) if (parNom.has(x.espece)) m.set(x.espece, (m.get(x.espece) || 0) + 1);
-  $('compte').textContent = m.size ? `${m.size} oiseau${m.size > 1 ? 'x' : ''} sur ${OISEAUX.length}` : 'Prenez un oiseau en photo pour commencer';
-  $('jauge').style.width = 100 * m.size / OISEAUX.length + '%';
+  const l = await visites(), m = new Map(); for (const x of l) if (parNom.has(x.espece)) { const e = m.get(x.espece) || { n: 0 }; e.n++; e.t = x.date; m.set(x.espece, e); }
+  $('compte').textContent = m.size ? `${m.size} timbre${m.size > 1 ? 's' : ''} sur ${OISEAUX.length}` : 'Le premier timbre se gagne avec une photo';
   const inc = l.filter(x => !parNom.has(x.espece));
-  $('inconnus').replaceChildren(...(inc.length ? [h('h2', {}, 'À reconnaître'), h('div', { class: 'vues', style: 'margin:12px 0 26px' }, inc.map(x => h('button', { class: 'vue', onclick: () => photo(x) }, h('img', { src: url(x.blob), alt: '' }), h('span', {}, x.espece || date(x.date, { day: 'numeric', month: 'long' })))))] : []));
-  const o = OISEAUX.filter(o => tri === 'tous' || (tri === 'vus' ? m.has(o.nom) : enSaison(o))).sort((a, b) => m.has(b.nom) - m.has(a.nom));
-  $('album').replaceChildren(...(o.length ? o.map(o => { const n = m.get(o.nom); return h('button', { class: 'carte' + (n ? '' : ' pasvu'), 'aria-label': `${o.nom}, ${n ? n + ' photo' + (n > 1 ? 's' : '') : 'pas encore vu'}`, onclick: () => fiche(o) }, h('img', { src: img(o), alt: '', loading: 'lazy' }), n && h('i', { 'aria-hidden': true }, String(n)), h('span', {}, o.nom)); }) : [h('p', { style: 'grid-column:1/-1' }, 'Aucun oiseau pour le moment. Le premier est peut-être déjà à la mangeoire.')]));
+  $('inconnus').replaceChildren(...(inc.length ? [h('h2', {}, 'À reconnaître'), h('div', { class: 'vues', style: 'margin:14px 0 30px' }, inc.map(x => h('button', { class: 'vue', onclick: () => photo(x) }, h('img', { src: url(x.blob), alt: '' }), h('span', {}, x.espece || date(x.date, { day: 'numeric', month: 'long' })))))] : []));
+  const cas = o => { const e = m.get(o.nom); return h('button', { class: 'case', 'data-oiseau': o.nom, 'aria-label': `${o.nom}, ${e ? e.n + ' photo' + (e.n > 1 ? 's' : '') + ', vu le ' + date(e.t) : 'pas encore vu'}`, onclick: ev => fiche(o, false, ev.currentTarget.firstElementChild) }, e ? timbre(o, e.t) : trou(o), e?.n > 1 && h('i', { class: 'compteur', 'aria-hidden': true, style: 'font-style:normal' }, String(e.n))); };
+  if (tri !== 'tous') {
+    const o = OISEAUX.filter(o => tri === 'vus' ? m.has(o.nom) : enSaison(o)).sort((a, b) => m.has(b.nom) - m.has(a.nom)); $('onglets').replaceChildren();
+    return $('album').replaceChildren(h('div', { class: 'planche' }, o.length ? h('div', { class: 'grille' }, o.map(cas)) : h('p', { style: 'padding:12px' }, 'Encore aucun timbre. Le premier oiseau est peut-être déjà à la mangeoire.')));
+  }
+  const livre = h('div', { class: 'livre', tabindex: '-1' }, PAGES.map(p => h('div', { class: 'feuillet' }, h('div', {}, h('div', { class: 'grille' }, p[2].map(n => cas(parNom.get(n))))))));
+  $('onglets').replaceChildren(...PAGES.map((p, i) => h('button', { role: 'tab', 'aria-selected': i === feuillet, onclick: () => livre.scrollTo({ left: i * livre.clientWidth, behavior: doux.matches ? 'auto' : 'smooth' }) }, p[0], h('small', {}, `${p[2].filter(n => m.has(n)).length} sur ${p[2].length}`))));
+  $('album').replaceChildren(livre); livre.scrollLeft = feuillet * livre.clientWidth;
+  const marquer = c => [...$('onglets').children].forEach((b, i) => { b.setAttribute('aria-selected', i === feuillet); if (c && i === feuillet) $('onglets').scrollTo({ left: b.offsetLeft - 40, behavior: 'smooth' }); });
+  if (feuillet) $('onglets').scrollLeft = $('onglets').children[feuillet].offsetLeft - 40;
+  livre.onscroll = () => { const i = Math.round(livre.scrollLeft / livre.clientWidth); if (i !== feuillet && PAGES[i]) { feuillet = i; marquer(true); } };
 }
 for (const b of document.querySelectorAll('.tri button')) b.onclick = () => { tri = b.dataset.tri; for (const x of document.querySelectorAll('.tri button')) x.setAttribute('aria-pressed', x === b); album(); };
 
-async function fiche(o, remplacer) {
-  const l = (await visites()).filter(x => x.espece === o.nom), premier = l.at(-1);
-  const ecouter = h('button', { class: 'plein', onclick: () => { if (son && !son.paused) return son.pause(); son = new Audio(`chants/${o.id}.mp3`); son.onplay = () => ecouter.lastChild.textContent = 'Arrêter le chant'; son.onpause = son.onended = () => ecouter.lastChild.textContent = 'Écouter son chant'; son.play().catch(() => annonce('Le chant n\'a pas pu se charger.')); } }, h('span', {}, 'Écouter son chant'));
-  const info = (t, d) => h('div', {}, h('dt', {}, t), h('dd', {}, d));
-  ouvrir(o.nom, [
-    h('div', { class: 'defile' }, [1, 2, 3].map(n => h('img', { src: img(o, n), alt: `${o.nom}, photo ${n}` }))),
-    h('p', { class: 'voir' }, o.voir), o.chant && ecouter,
-    l.length ? h('div', {}, h('h2', { style: 'margin-bottom:4px' }, 'Mes photos'), h('p', { style: 'margin-bottom:12px' }, `Vu pour la première fois le ${date(premier.date)}`), h('div', { class: 'vues' }, l.map(x => h('button', { class: 'vue', onclick: () => photo(x) }, h('img', { src: url(x.blob), alt: '' }), h('span', {}, date(x.date, { day: 'numeric', month: 'short', year: 'numeric' })))))) : h('div', { class: 'note' }, h('p', {}, 'Pas encore vu au jardin. Il attend sa première photo.')),
-    h('dl', { class: 'infos' }, info('Quand le voir', SAISONS[o.saison]), info('Sa taille', `${o.cm} cm du bec à la queue`), info('Sa vie', o.vie), info('Ce qu\'il mange', o.mange), info('À la mangeoire', o.mangeoire), info('Son nid', o.nid)),
-    h('div', { class: 'secret' }, h('b', {}, 'Le saviez-vous ?'), o.secret),
-    h('p', { class: 'latin' }, 'Nom savant : ' + o.latin),
-    h('p', { class: 'credits' }, `Photos recadrées, via iNaturalist : ${o.photos.join(' ; ')}.` + (o.chant ? ` Chant : ${o.chant}, domaine public (CC0).` : ''))], remplacer);
+// Le chant dessine ses propres ondes sur le bouton.
+let audio;
+function boutonChant(o) {
+  const t = h('span', {}, 'Écouter son chant'), c = h('canvas', { width: 640, height: 148, 'aria-hidden': true });
+  return h('button', { class: 'plein chant', onclick: async () => {
+    if (son && !son.paused) return son.pause();
+    const a = son = new Audio(`chants/${o.id}.mp3`); let an;
+    try { audio ||= new AudioContext(); audio.resume(); an = audio.createAnalyser(); an.fftSize = 256; an.smoothingTimeConstant = .82; const src = audio.createMediaElementSource(a); src.connect(an); an.connect(audio.destination); } catch { an = null; }
+    const g = c.getContext('2d'), d = an && new Uint8Array(an.frequencyBinCount);
+    const onde = () => { g.clearRect(0, 0, 640, 148); if (a.paused || !c.isConnected) return; an.getByteFrequencyData(d); g.fillStyle = 'rgba(255,217,125,.42)'; for (let i = 0; i < 40; i++) { const k = d[8 + Math.floor(Math.abs(i - 19.5) * 3)] / 255, y = 8 + k * 128; g.beginPath(); g.roundRect(i * 16 + 3, 74 - y / 2, 10, y, 5); g.fill(); } requestAnimationFrame(onde); };
+    a.onplay = () => { t.textContent = 'Arrêter le chant'; if (an) onde(); }; a.onpause = a.onended = () => t.textContent = 'Écouter son chant'; a.play().catch(() => annonce('Le chant n\'a pas pu se charger.'));
+  } }, c, t);
+}
+const MOIS = { annee: () => true, hiver: m => m > 8 || m < 3, ete: m => m > 2 && m < 9 };
+async function fiche(o, remplacer, depuis) {
+  const l = (await visites()).filter(x => x.espece === o.nom), premier = l.at(-1), grand = timbre(o, premier?.date), info = (t, d) => h('div', {}, h('dt', {}, t), h('dd', {}, d));
+  const autres = h('div', { class: 'autres' }, [1, 2, 3].map(n => h('button', { 'aria-pressed': n === 1, 'aria-label': `Photo ${n}`, onclick: e => { const b = e.currentTarget; fondu(() => { grand.firstElementChild.src = img(o, n); for (const x of autres.children) x.setAttribute('aria-pressed', x === b); }); } }, h('img', { src: img(o, n), alt: '' }))));
+  return ouvrir(premier ? 'Dans ma collection' : 'Pas encore vu', [
+    h('div', { class: 'heros' }, grand, autres), h('p', { class: 'voir' }, o.voir), o.chant && boutonChant(o),
+    l.length ? h('div', {}, h('h2', { style: 'margin-bottom:4px' }, 'Mes photos'), h('p', { style: 'margin-bottom:14px' }, `Première rencontre le ${date(premier.date)}`), h('div', { class: 'vues' }, l.map(x => h('button', { class: 'vue', onclick: () => photo(x) }, h('img', { src: url(x.blob), alt: '' }), h('span', {}, date(x.date, { day: 'numeric', month: 'short', year: 'numeric' })))))) : h('div', { class: 'note' }, h('p', {}, 'Prenez-le en photo au jardin et son timbre sera à vous.')),
+    h('div', {}, h('h3', {}, 'Quand le voir'), h('p', {}, SAISONS[o.saison]), h('div', { class: 'annee', 'aria-hidden': true }, [...'JFMAMJJASOND'].map((x, i) => h('i', { style: 'font-style:normal', class: (MOIS[o.saison](i) ? 'oui' : '') + (i === new Date().getMonth() ? ' ici' : '') }, x)))),
+    h('dl', { class: 'infos' }, info('Sa vie', o.vie), info('Ce qu\'il mange', o.mange), info('À la mangeoire', o.mangeoire), info('Son nid', o.nid), info('Sa taille', `${o.cm} cm du bec à la queue`)),
+    h('div', { class: 'secret' }, h('b', {}, 'Le saviez-vous ?'), o.secret), h('p', { class: 'latin' }, 'Nom savant : ' + o.latin),
+    h('p', { class: 'credits' }, `Photos recadrées, via iNaturalist : ${o.photos.join(' ; ')}.` + (o.chant ? ` Chant : ${o.chant}, domaine public (CC0).` : ''))], remplacer, depuis, o.nom);
 }
 function photo(x) {
   ouvrir(x.espece || 'À reconnaître', [h('img', { class: 'photo', src: url(x.blob), alt: x.espece || 'Oiseau à reconnaître' }), h('p', { class: 'voir' }, `Le ${date(x.date)} à ${heure(x.date)}`), x.note && h('p', {}, x.note),
@@ -230,9 +285,8 @@ function photo(x) {
 // ---------- Accueil et réglages ----------
 function bienvenue() {
   const c = h('input', { type: 'password', autocomplete: 'off', value: lire() }), t = h('p', { role: 'status' });
-  ouvrir('Le code de la caméra', [h('div', { class: 'fete' }, h('svg'), h('p', {}, 'Entrez le code une seule fois. Ce téléphone s\'en souviendra.')), h('label', {}, 'Code', c),
-    h('button', { class: 'plein grand', onclick: async () => { const avant = lire(); ecrire(c.value.trim()); t.textContent = 'Un instant…'; try { await api('etat'); fermer(); annonce('C\'est bon !'); setTimeout(() => { aller('camera'); voir(); }, 100); } catch (e) { if (e.code === 'code' && avant) ecrire(avant); t.textContent = e.code === 'code' ? 'Ce n\'est pas le bon code. Vérifiez les majuscules et les tirets.' : e.message; } } }, 'Valider'), t]);
-  $('contenu').querySelector('svg').outerHTML = '<svg class="petit" style="width:110px;height:99px"><use href="#rouge"/></svg>';
+  ouvrir('Le code de la caméra', [h('div', { class: 'fete' }, h('p', {}, 'Entrez le code une seule fois. Ce téléphone s\'en souviendra.')), h('label', {}, 'Code', c),
+    h('button', { class: 'plein grand', onclick: async () => { const avant = lire(); ecrire(c.value.trim()); t.textContent = 'Un instant…'; try { await api('etat'); fermer(); annonce('C\'est bon !'); setTimeout(() => { if (page !== 'camera') aller('camera'); voir(); }, 500); } catch (e) { if (e.code === 'code' && avant) ecrire(avant); t.textContent = e.code === 'code' ? 'Ce n\'est pas le bon code. Vérifiez les majuscules et les tirets.' : e.message; } } }, 'Valider'), t]);
 }
 function reglages() {
   const t = h('p', { role: 'status' }), f = h('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'fImp' });
@@ -240,25 +294,39 @@ function reglages() {
     try { const d = JSON.parse(await x.text()); for (const e of d) { if (!e.id || !String(e.blob).startsWith('data:image/')) throw 0; e.blob = await (await fetch(e.blob)).blob(); } await bd('visites', 'readwrite', s => { d.forEach(e => s.put(e)); }); t.textContent = `${d.length} photos remises dans l'album.`; } catch { t.textContent = 'Ce fichier n\'est pas une copie de l\'album.'; } };
   ouvrir('Réglages', [
     h('div', { class: 'note' }, h('h3', {}, 'Inviter quelqu\'un'), h('p', { style: 'margin-top:6px' }, 'Ce lien ouvre la caméra sans avoir à taper le code. Envoyez-le seulement à une personne de confiance.'), h('button', { class: 'plein', onclick: async () => { if (!lire()) return bienvenue(); const u = new URL('./', location.href).href + '#code=' + encodeURIComponent(lire()); if (navigator.share) navigator.share({ title: 'Oiseaux du jardin', text: 'La caméra des oiseaux du jardin', url: u }).catch(() => {}); else { try { await navigator.clipboard.writeText(u); t.textContent = 'Lien copié.'; } catch { t.textContent = 'Le partage n\'est pas possible ici.'; } } } }, 'Envoyer le lien')),
-    h('div', { class: 'note' }, h('h3', {}, 'Mettre l\'album à l\'abri'), h('p', { style: 'margin-top:6px' }, 'L\'album n\'existe que sur ce téléphone. Gardez une copie de temps en temps.'), h('div', { class: 'deux', style: 'margin-top:12px' }, h('button', { class: 'plein', style: 'margin:0', onclick: async () => telecharger(new Blob([JSON.stringify(await Promise.all((await visites()).map(async x => ({ ...x, blob: await b64(x.blob) }))))], { type: 'application/json' }), 'album-oiseaux.json') }, 'Faire une copie'), h('label', { class: 'bouton', for: 'fImp', style: 'background:var(--lavande)' }, 'Reprendre une copie')), f),
+    h('div', { class: 'note' }, h('h3', {}, 'Mettre l\'album à l\'abri'), h('p', { style: 'margin-top:6px' }, 'L\'album n\'existe que sur ce téléphone. Gardez une copie de temps en temps.'), h('div', { class: 'deux', style: 'margin-top:12px' }, h('button', { class: 'plein', style: 'margin:0', onclick: async () => telecharger(new Blob([JSON.stringify(await Promise.all((await visites()).map(async x => ({ ...x, blob: await b64(x.blob) }))))], { type: 'application/json' }), 'album-oiseaux.json') }, 'Faire une copie'), h('label', { class: 'bouton', for: 'fImp', style: 'background:var(--papier2)' }, 'Reprendre une copie')), f),
     h('button', { onclick: bienvenue }, 'Changer le code'), t,
-    h('p', { class: 'credits' }, 'Reconnaissance : MobileNetV2 iNaturalist Birds (Google, Apache 2.0), complété avec des photos d\'iNaturalist. Elle se fait sur ce téléphone et peut se tromper. Photos et chants : auteurs cités sur chaque page. Polices Grandstander et Nunito (OFL).')]);
+    h('p', { class: 'credits' }, 'Reconnaissance : MobileNetV2 iNaturalist Birds (Google, Apache 2.0), complété avec des photos d\'iNaturalist. Elle se fait sur ce téléphone et peut se tromper. Photos et chants : auteurs cités sur chaque page. Polices Young Serif et Mulish (OFL).')]);
 }
 $('bReg').onclick = reglages;
 function accueil() {
-  const H = new Date().getHours(), m = new Date().getMonth(), nuit = H < 7 || H > 20;
-  $('bonjour').textContent = H < 5 || H >= 18 ? 'Bonsoir' : 'Bonjour';
-  $('mot').textContent = nuit ? 'Les oiseaux dorment, à demain' : 'Qui est à la mangeoire ?';
+  const c = Ciel.etat, H = new Date(), m = H.getMonth();
+  $('bonjour').textContent = c.nom === 'nuit' || c.nom === 'soir' ? 'Bonsoir' : 'Bonjour';
+  $('mot').textContent = c.nom === 'nuit' ? `Les oiseaux dorment. Le soleil se lève à ${heure(H > c.coucher ? +c.lever + 864e5 : c.lever)}` : c.nom === 'soir' ? `Le soleil se couche à ${heure(c.coucher)}, dernières visites` : c.nom === 'aube' ? 'Le jour se lève, ils ont faim' : 'Qui est à la fenêtre ?';
   const l = OISEAUX.filter(enSaison), o = l[Math.floor(Date.now() / 864e5) % l.length];
-  $('conseil').replaceChildren(h('button', { class: 'mot', onclick: () => fiche(o) }, h('img', { src: img(o), alt: '' }), h('span', {}, h('b', {}, 'L\'oiseau du jour'), `${o.nom}. ${o.secret}`)),
-    h('div', { class: 'note', style: 'margin-top:12px' }, h('p', {}, m > 9 || m < 3 ? 'En hiver, donnez des graines non salées et de l\'eau. Jamais de pain ni de lait, et un coup de brosse à la mangeoire chaque semaine.' : 'Au printemps et en été, laissez les oiseaux chercher leurs insectes : gardez seulement de l\'eau fraîche.')));
+  $('conseil').replaceChildren(h('button', { class: 'carte', onclick: e => fiche(o, false, e.currentTarget.lastElementChild) }, h('span', {}, h('b', {}, 'L\'oiseau du jour'), o.secret), timbre(o)),
+    h('div', { class: 'ardoise' }, h('p', {}, m > 9 || m < 3 ? 'En hiver : des graines non salées et de l\'eau. Jamais de pain ni de lait. Un coup de brosse à la mangeoire chaque semaine.' : 'Au printemps et en été, les oiseaux cherchent leurs insectes : gardez seulement de l\'eau fraîche.')));
 }
+// Décor : lames des volets, lavande, étoiles et oiseaux de passage.
+function decor() {
+  for (const x of document.querySelectorAll('.lames')) x.append(...Array.from({ length: 12 }, () => h('i')));
+  const brins = [[14, -9, 40], [25, -3, 52], [36, 2, 46], [47, -1, 56], [58, 6, 44]].map(([x, dx, H]) => `<g><path d="M${x} 62Q${x} ${62 - H / 2} ${x + dx} ${62 - H}" stroke="#5f7d4e" stroke-width="2.400" fill="none"/>${Array.from({ length: 7 }, (_, k) => `<ellipse cx="${x + dx * (.6 + k * .066)}" cy="${62 - H * (.62 + k * .066)}" rx="${4.6 - k * .42}" ry="3" fill="${k % 2 ? '#9a84cf' : '#7560ab'}"/>`).join('')}</g>`).join('');
+  for (const p of ['pot1', 'pot2']) $(p).append(svg('svg', { viewBox: '0 0 72 92' }, brins + '<path d="M9 64h54l-7 28H16z" fill="#b9552f"/><path d="M5 58h62v10H5z" fill="#d27048"/>'));
+  let g = 7; const al = () => (g = g * 16807 % 2147483647) / 2147483647; $('etoiles').append(...Array.from({ length: 46 }, () => h('i', { style: `left:${al() * 100}%;top:${al() * 165}px;opacity:${.4 + al() * .6};scale:${.5 + al() * .7}` })));
+  const envol = () => {
+    if (doux.matches || document.hidden || F.open || Ciel.etat.nom === 'nuit') return;
+    const n = 1 + Math.floor(Math.random() * 4), y = 112 + Math.random() * 50, t = 11 + Math.random() * 7;
+    for (let i = 0; i < n; i++) { const e = svg('svg', { width: 26 - i * 2, height: 12, viewBox: '0 0 26 12', style: `left:${-40 - i * 24}px;top:${y + (i % 2 ? 1 : -1) * i * 8}px;--duree:${t}s;--monte:${-50 + Math.random() * 30}px` }, `<path style="animation-delay:-${Math.random().toFixed(2)}s" d="M2 9Q7 1 13 8Q19 1 24 9"/>`); e.addEventListener('animationend', x => { if (x.target === e) e.remove(); }); $('vols').append(e); }
+  };
+  setTimeout(envol, 1500); setInterval(envol, 19000); setInterval(() => { if (page === 'camera' && !document.hidden) accueilTexte(); }, 60000);
+}
+const accueilTexte = () => { const c = $('conseil').children; if (c.length) { const garde = [...c]; accueil(); $('conseil').replaceChildren(...garde); } };
 
 (async () => {
   const c = location.hash.match(/^#code=(.+)$/); if (c) { try { ecrire(decodeURIComponent(c[1])); } catch {} }
-  const partage = new URLSearchParams(location.search).has('partage'); history.replaceState(null, '', location.pathname);
-  accueil(); voile('', 'Regarder la caméra');
+  const partage = new URLSearchParams(location.search).has('partage'); history.replaceState(null, '', location.pathname + (DEV ? location.search.replace(/[?&]partage=1/, '') : ''));
+  decor(); accueil(); voile('', 'Ouvrir les volets');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (partage) { const k = await caches.open('oiseaux-partage'), r = await k.match('photo'); if (r) { await k.delete('photo'); return importer(await r.blob()); } }
-  if (lire()) voir(); else voile('Bienvenue ! Il faut un code la première fois.', 'Entrer le code', bienvenue);
+  if (lire()) voir(); else voile('Bienvenue ! Il faut un code pour la première fois.', 'Entrer le code', bienvenue);
 })();
