@@ -21,12 +21,12 @@ const Reconnaitre = (() => {
     let tot = 0; for (let i = 0; i < N; i++) tot += s[i] = Math.exp(s[i] - max); return s.map(v => v / tot);
   }
   // L'oiseau n'est pas toujours au centre : on regarde l'image entière puis plusieurs morceaux.
-  return async function (src) {
-    const m = await charger(), L = src.width, H = src.height, c = Math.min(L, H), d = c * .62, zones = [[(L - c) / 2, (H - c) / 2, c]];
+  return async function (src, avance = () => {}) {
+    avance(0, !pret); const m = await charger(), L = src.width, H = src.height, c = Math.min(L, H), d = c * .62, zones = [[(L - c) / 2, (H - c) / 2, c]];
     if (L > H * 1.2) zones.push([0, 0, c], [L - c, 0, c]);
     for (const fx of [.12, .5, .88]) for (const fy of [.25, .75]) zones.push([(L - d) * fx, (H - d) * fy, d]);
-    const total = new Float64Array(N); let poids = 0;
-    for (const z of zones) { const s = await vue(m, src, ...z), oiseau = 1 - s[N - 1], w = Math.max(...s.subarray(0, N - 1)) ** 2 * oiseau + .02; for (let i = 0; i < N; i++) total[i] += s[i] * w; poids += w; await new Promise(r => setTimeout(r)); }
+    const total = new Float64Array(N); let poids = 0, fait = 0;
+    for (const z of zones) { const s = await vue(m, src, ...z), oiseau = 1 - s[N - 1], w = Math.max(...s.subarray(0, N - 1)) ** 2 * oiseau + .02; for (let i = 0; i < N; i++) total[i] += s[i] * w; poids += w; avance(++fait / zones.length, false); await new Promise(r => setTimeout(r)); }
     const p = total.map(v => v / poids);
     return { aucun: p[N - 1], liste: OISEAUX.map((o, i) => ({ o, p: p[i] })).sort((a, b) => b.p - a.p).slice(0, 3) };
   };

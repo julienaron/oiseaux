@@ -18,6 +18,7 @@
 <symbol id="i-volets" viewBox="0 0 32 32"><path d="M5 5h10v22H5zM17 5h10v22H17zM8 11h4M8 16h4M8 21h4M20 11h4M20 16h4M20 21h4" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-reg" viewBox="0 0 32 32"><path d="M5 10h13M26 10h1M5 22h1M14 22h13" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/><circle cx="22" cy="10" r="3.600" fill="none" stroke="currentColor" stroke-width="2.500"/><circle cx="10" cy="22" r="3.600" fill="none" stroke="currentColor" stroke-width="2.500"/></symbol>
 <symbol id="i-maj" viewBox="0 0 32 32"><path d="M26 16a10 10 0 1 1-3-7.200M24 4v6h-6" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-loupe" viewBox="0 0 32 32"><circle cx="14" cy="14" r="8.500" fill="none" stroke="currentColor" stroke-width="2.500"/><path d="M20.500 20.500L27 27" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/></symbol>
 <symbol id="i-plus" viewBox="0 0 32 32"><path d="M16 6v20M6 16h20" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
 <symbol id="pin" viewBox="0 0 140 150" overflow="visible"><path d="M66 150L68 80Q58 62 44 54L48 51Q62 58 70 70Q78 58 94 50L97 53Q82 62 74 80L76 150z"/><path d="M8 54Q4 34 26 30Q34 12 60 16Q78 4 96 16Q122 16 124 32Q142 38 134 54Q100 60 70 56Q36 60 8 54z"/></symbol>
 </defs></svg>
@@ -25,41 +26,43 @@
 <div class="ciel" aria-hidden="true"><div class="etoiles" id="etoiles"></div><div class="astre" id="astre"></div><div class="nuages"><i></i><i></i><i></i></div>
   <svg class="collines c1" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 70L46 34 84 50 130 8 170 26 214 0 262 32 306 12 350 44 400 24V120H0z"/></svg>
   <svg class="collines c2" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 60Q60 20 130 44T260 34 400 56V120H0z"/></svg>
-  <svg class="pins" viewBox="0 0 400 130" preserveAspectRatio="xMidYMax meet"><use href="#pin" x="296" y="8" width="84" height="90"/><path d="M42 118Q36 70 48 26 60 70 54 118zM66 118Q61 84 70 52 79 84 75 118z"/></svg>
+  <svg class="pins" viewBox="0 0 400 130" preserveAspectRatio="xMidYMax meet"><use href="#pin" x="296" y="8" width="84" height="90"/><path class="cypres" d="M42 118Q36 70 48 26 60 70 54 118zM66 118Q61 84 70 52 79 84 75 118z"/></svg>
   <svg class="collines c3" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 40Q90 4 210 30T400 22V120H0z"/></svg>
   <div class="vols" id="vols"></div></div>
 
 <main>
 <section id="p-camera" class="page">
-  <header><div><h1 id="bonjour">Bonjour</h1><p id="mot"></p></div><button class="rond" id="bReg" aria-label="Réglages"><svg><use href="#i-reg"/></svg></button></header>
+  <header><div><h1 id="bonjour">Bonjour</h1><p id="mot"></p></div><button class="pastille" id="bReg"><svg><use href="#i-reg"/></svg>Réglages</button></header>
   <div class="facade">
     <div class="tuiles" aria-hidden="true"></div>
     <div class="fenetre" id="fenetre" data-etat="ferme">
       <div class="cadre" id="cadre"><div class="vue-jardin" aria-hidden="true"><i class="astre"></i><svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice"><path class="h1" d="M0 150L60 104 104 124 160 82 214 112 262 90 320 128 400 96V240H0z"/><path class="h2" d="M0 172Q90 128 200 158T400 146V240H0z"/><use class="ar" href="#pin" x="286" y="76" width="96" height="102"/><path class="h3" d="M0 204Q120 166 250 192T400 184V240H0z"/></svg></div><video id="v" playsinline muted></video><span class="rec" id="rec" hidden></span><button class="rond quitter" id="bQuitter" aria-label="Quitter le grand écran"><svg><use href="#i-retour"/></svg></button></div>
       <div class="volet g" aria-hidden="true"><div class="lames"></div><u></u><u></u></div><div class="volet d" aria-hidden="true"><div class="lames"></div><u></u><u></u></div>
-      <div class="ecriteau" id="ecriteau"><p id="etat" role="status"></p><button class="plein" id="bVoir">Ouvrir les volets</button></div>
     </div>
     <div class="appui" aria-hidden="true"><div class="pot" id="pot1"></div><div class="pot" id="pot2"></div></div>
-    <button class="plein grand" id="bGarder" disabled>Prendre une photo</button>
-    <div class="outils"><button id="bFilmer" disabled><svg><use href="#i-film"/></svg><span>Filmer</span></button><button id="bSon" aria-pressed="false" disabled><svg><use href="#i-muet"/></svg><span>Son</span></button><button id="bGrand" disabled><svg><use href="#i-grand"/></svg><span>Agrandir</span></button><button id="bFermer" disabled><svg><use href="#i-volets"/></svg><span>Fermer</span></button></div>
+    <div class="statut" id="statut"><p id="etat" role="status"></p></div>
+    <button class="grand soleil" id="bVoir">Ouvrir les volets</button>
+    <details id="detail" hidden><summary>Détail technique</summary><p></p></details>
+    <div class="commandes" id="commandes" inert><div><button class="plein grand" id="bGarder">Prendre une photo</button>
+    <div class="outils"><button id="bFilmer"><svg><use href="#i-film"/></svg><span>Filmer</span></button><button id="bSon" aria-pressed="false"><svg><use href="#i-muet"/></svg><span>Son</span></button><button id="bGrand"><svg><use href="#i-grand"/></svg><span>Agrandir</span></button><button id="bFermer"><svg><use href="#i-volets"/></svg><span>Fermer</span></button></div></div></div>
     <div id="conseil"></div>
   </div>
 </section>
 
 <section id="p-passages" class="page" hidden>
-  <header><div><h1>Passages</h1><p>Ce que la caméra a vu toute seule</p></div><button class="rond" id="bMaj" aria-label="Actualiser"><svg><use href="#i-maj"/></svg></button></header>
+  <header><div><h1>Passages</h1><p>Ce que la caméra a vu toute seule</p></div><button class="pastille" id="bMaj"><svg><use href="#i-maj"/></svg>Actualiser</button></header>
   <div class="papier"><div id="listePassages"></div><h2>Mes films</h2><div id="films"></div></div>
 </section>
 
 <section id="p-album" class="page" hidden>
-  <header><div><h1>Ma collection</h1><p id="compte"></p></div><label class="rond" for="fPhoto" role="button" aria-label="Ajouter une photo de mon téléphone"><svg><use href="#i-plus"/></svg></label><input type="file" id="fPhoto" accept="image/*" hidden></header>
+  <header><div><h1>Mon album</h1><p id="compte"></p></div><button class="pastille" id="bAjout" aria-label="Ajouter une photo de mon téléphone"><svg><use href="#i-plus"/></svg>Photo</button><input type="file" id="fPhoto" accept="image/*" hidden></header>
   <div class="papier album"><div class="tri" role="group" aria-label="Oiseaux affichés"><button data-tri="tous" aria-pressed="true">L'album</button><button data-tri="vus" aria-pressed="false">Déjà vus</button><button data-tri="saison" aria-pressed="false">Ce mois-ci</button></div>
-  <div id="inconnus"></div><div class="onglets" id="onglets" role="tablist" aria-label="Pages de l'album"></div><div id="album"></div></div>
+  <div id="inconnus"></div><button class="chercher" id="bChercher"><svg><use href="#i-loupe"/></svg>Chercher un oiseau</button><div class="onglets" id="onglets" role="tablist" aria-label="Pages de l'album"></div><div id="album"></div></div>
 </section>
 </main>
 
-<nav><button data-page="camera" aria-current="page"><svg><use href="#i-fenetre"/></svg>Caméra</button><button data-page="passages"><svg><use href="#i-heure"/></svg>Passages</button><button data-page="album"><svg><use href="#i-timbre"/></svg>Album</button></nav>
+<nav aria-label="Pages"><div><button data-page="camera" aria-current="page"><svg><use href="#i-fenetre"/></svg>Caméra</button><button data-page="passages"><svg><use href="#i-heure"/></svg>Passages</button><button data-page="album"><svg><use href="#i-timbre"/></svg>Album</button></div></nav>
 
 <dialog id="feuille" aria-labelledby="fTitre"><div class="barre"><button class="rond" id="bRetour" aria-label="Retour"><svg><use href="#i-retour"/></svg></button><h2 id="fTitre"></h2></div><div id="contenu"></div></dialog>
-<div id="annonce" role="status" aria-live="polite"></div>
+<div id="annonce" popover="manual"><span role="status"></span></div>
 <script src="hls.min.js"></script><script src="oiseaux.js"></script><script src="reconnaitre.js"></script><script src="app.js"></script></body></html>

@@ -16,7 +16,7 @@ const Ciel = (() => {
     let d = new Date(); const q = location.hostname === 'localhost' && new URLSearchParams(location.search).get('heure'); if (q) d.setHours(+q.split(':')[0], +(q.split(':')[1] || 0));
     const s = soleil(d), nom = s.alt > 7 ? 'jour' : s.alt < -7 ? 'nuit' : s.matin ? 'aube' : 'soir';
     R.dataset.ciel = nom; const nuit = nom === 'nuit';
-    R.style.setProperty('--ax', nuit ? '72%' : 50 + s.part * 36 + '%'); R.style.setProperty('--ay', nuit ? '108px' : 198 - Math.min(98, Math.max(-6, s.alt) * 3.500) + 'px');
+    R.style.setProperty('--ax', nuit ? '88%' : 50 + s.part * 36 + '%'); R.style.setProperty('--ay', nuit ? .4 : (.76 - Math.min(.4, Math.max(-6, s.alt) * .0145)).toFixed(3));
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', { jour: '#5fb0df', nuit: '#111d44', aube: '#8db4dd', soir: '#1f2f63' }[nom]);
     return etat = { nom, ...s };
   }
