@@ -69,7 +69,7 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
   const stop = (texte, detail) => Object.assign(new Error(detail || texte), { texte });
 
   // Une liaison avec la caméra. `canal` : images H.265 par le canal de données ; sinon par la voie ordinaire.
-  function ouvrirSession(nom, { canal, h2 }) {
+  function ouvrirSession(nom, { canal, h2, simple }) {
     const session = hasard(32), ecoutes = new Map(), file = [], bouts = []; let pc, dc, relance, clos = false, repondu = false, partie = false, pret, ssrc, masque, casser; pas(`— ${nom}`);
     const casse = new Promise((_, non) => { casser = non; }); casse.catch(() => {});
     const envoyer = (protocol, type, msg, tid = '') => mq.publish(m.vers, JSON.stringify({ protocol, pv: '2.2', t: Math.floor(Date.now() / 1000), data: { header: { type, from: moi, to: c.id, sub_dev_id: '', sessionid: session, moto_id: c.moto, tid }, msg } }), { qos: 1 });
@@ -92,7 +92,7 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
         // Le son d'abord, sinon la caméra répond de travers ; et un message court, car elle n'accepte que 8 Ko.
         const capables = g => RTCRtpReceiver.getCapabilities?.(g)?.codecs || [], h265 = c.videos.find(v => v.flux === 2)?.codec === 4;
         const choix = { audio: capables('audio').filter(k => /PCM[AU]/i.test(k.mimeType)), video: capables('video').filter(k => /H264/i.test(k.mimeType) && !/packetization-mode=0/.test(k.sdpFmtpLine || '')) };
-        if (h265 && !canal) { const k = capables('video').filter(k => k.mimeType.toUpperCase() === 'VIDEO/' + NATIF).slice(0, 1); if (k.length) { choix.video = k; S.natif = true; } pas(S.natif ? 'H.265 direct' : 'pas de H.265 direct'); }
+        if (h265 && !canal && !simple) { const k = capables('video').filter(k => k.mimeType.toUpperCase() === 'VIDEO/' + NATIF).slice(0, 1); if (k.length) { choix.video = k; S.natif = true; } pas(S.natif ? 'H.265 direct' : 'pas de H.265 direct'); }
         for (const [g, sens] of [['audio', 'sendrecv'], ['video', 'recvonly']]) { const r = pc.addTransceiver(g, { direction: sens }); if (choix[g].length) try { r.setCodecPreferences(choix[g]); } catch {} }
         const flux = new MediaStream(); pc.ontrack = e => { pas('piste ' + e.track.kind); if (!canal) { flux.addTrack(e.track); video.srcObject = flux; } };
         if (canal) { dc = pc.createDataChannel('fmp4Stream', { maxRetransmits: 5 }); dc.binaryType = 'arraybuffer'; let ouvert; pret = new Promise(ok => { ouvert = ok; }); S.pret = pret; dc.onopen = () => { pas('canal'); ouvert(); };
@@ -102,7 +102,8 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
         const offre = await pc.createOffer();
         pc.onicecandidate = e => { if (!e.candidate?.candidate || e.candidate.candidate.includes('.local')) return; const k = { mode: 'webrtc', candidate: 'a=' + e.candidate.candidate }; bouts.push(k); if (partie && !clos) envoyer(302, 'candidate', k); };
         await pc.setLocalDescription(offre); if (S.natif) masque = deguiser(offre.sdp);
-        const corps = { mode: 'webrtc', sdp: (masque?.aller || offre.sdp).replace(/\r\na=extmap[^\r\n]*/g, ''), stream_type: 0, auth: c.auth, datachannel_enable: !!canal, token: c.ices, replay: { is_replay: 1 } };
+        // Caméra en H.265 : la carte n'est lisible qu'en demandant le petit flux (1) ; le grand (0) répond -23.
+        const corps = { mode: 'webrtc', sdp: (masque?.aller || offre.sdp).replace(/\r\na=extmap[^\r\n]*/g, ''), stream_type: h265 ? 1 : 0, auth: c.auth, datachannel_enable: !!canal, token: c.ices, replay: { is_replay: 1 } };
         const proposer = () => { partie = true; envoyer(302, 'offer', corps); bouts.forEach(k => envoyer(302, 'candidate', k)); };
         proposer(); pas(`offre ${corps.sdp.length}`); let essais = 0; relance = setInterval(() => ++essais > 6 ? clearInterval(relance) : proposer(), 4000);
         await Promise.race([relie, casse]); if (canal) await Promise.race([pret, casse, attendre(6000)]);
@@ -112,7 +113,7 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
         const j = new Date(t), tout = [], demander = () => envoyer(312, 'recordQueryByDay', { mode: 'webrtc', pageId: -1, channel: 0, event: 'all', year: j.getFullYear(), month: j.getMonth() + 1, day: j.getDate() }, crypto.randomUUID());
         let n = 0; const fin = setTimeout(() => tout.length ? ok(tout) : non(new Error('liste muette')), 45000);
         ecoutes.set('recordQueryByDay', d => {
-          if ([-6, -23].includes(d.resCode) && n++ < 8) { if (n === 2) dire('La carte se réveille…'); return setTimeout(demander, 2500); }
+          if ([-6, -23].includes(d.resCode) && n++ < 2) { if (n === 2) dire('La carte se réveille…'); return setTimeout(demander, 2500); }
           if (d.resCode) { clearTimeout(fin); return non(new Error('liste ' + d.resCode)); }
           tout.push(...(d.files || [])); if (d.totalPageNum === undefined || d.pageId >= d.totalPageNum) { clearTimeout(fin); ok(tout); }
         }); pas(`jour ${j.getDate()}/${j.getMonth() + 1}`); demander(); })]),
@@ -150,8 +151,7 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
         f = liste.filter(x => x.st).sort((a, b) => ecart(a) - ecart(b))[0];
         if (!f || ecart(f) > 90) throw stop('Pas de vidéo sur la carte à cette heure-là.', f ? `écart ${Math.round(ecart(f))}s` : 'liste vide');
         depart = f.ed - f.st > 120 ? Math.max(f.st, Math.floor(s) - 5) : f.st; pas(`choix ${f.ed - f.st}s écart ${Math.round(ecart(f))}s`); dire('La vidéo arrive…');
-        if (h265 && !S.natif) return false;
-        surveiller(S); await S.jouer(f, depart); const ok = await image(S, h265 ? 8000 : 25000); await S.debit(); return ok;
+        surveiller(S); await S.jouer(f, depart); const ok = await image(S, h265 ? 9000 : 25000); await S.debit(); return ok;
       }],
       ...(h265 ? [
         ['canal, lecture avant', S => S.jouer(f, depart).then(() => { S.h2.demarrer(); return S.serrer(); })],
@@ -161,6 +161,7 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
         video.srcObject = null; const S = courant = ouvrirSession(nom, { canal: true, h2 }); S.h2 = h2; await S.relier(); if (ferme) return true;
         surveiller(S, h2); await ordre(S); return image(S, 9000, h2);
       }]) : []),
+      ...(h265 ? [['voie simple', async () => { video.srcObject = null; const S = courant = ouvrirSession('voie simple', { simple: true }); await S.relier(); if (ferme) return true; surveiller(S); await S.jouer(f, depart); const ok = await image(S, 9000); await S.debit(); return ok; }]] : []),
     ];
     function surveiller(S, h2) {
       S.quandFini(() => { const t0 = Date.now(), voir = () => { if (ferme || courant !== S) return; if (h2 && Date.now() - t0 < 25000 && (Date.now() - h2.dernier() < 1200 || h2.reste())) return setTimeout(voir, 300); if (!vu) return; arreter(); fini(); }; setTimeout(voir, 500); });
