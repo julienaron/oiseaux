@@ -226,6 +226,26 @@ const b64 = b => new Promise(ok => { const r = new FileReader(); r.onload = () =
 async function partager(b, nom) { const f = new File([b], nom, { type: b.type }); if (navigator.canShare?.({ files: [f] })) navigator.share({ files: [f] }).catch(() => {}); else telecharger(b, nom); }
 function telecharger(b, n) { const a = h('a', { href: URL.createObjectURL(b), download: n }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
+// ---------- Petits sons ----------
+// Fabriqués sur place, très doux : deux notes quand on reconnaît l'oiseau, un coup de tampon feutré, quelques notes pour un nouveau timbre.
+const muet = () => { try { return localStorage.getItem('oiseaux-sons') === 'non'; } catch { return false; } };
+let ctxSon;
+function jouerSon(nom, c, sortie, t) {
+  const note = (f, d, force = 1, duree = .9) => [[1, 1], [2, .22], [3.01, .07]].forEach(([k, v]) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.09 * v * force, t + d + .012); g.gain.exponentialRampToValueAtTime(.0001, t + d + duree / Math.sqrt(k)); o.connect(g).connect(sortie); o.start(t + d); o.stop(t + d + duree); });
+  const tampon = d => {
+    const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(190, t + d); o.frequency.exponentialRampToValueAtTime(85, t + d + .09); g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.24, t + d + .005); g.gain.exponentialRampToValueAtTime(.0001, t + d + .17); o.connect(g).connect(sortie); o.start(t + d); o.stop(t + d + .2);
+    const n = Math.floor(c.sampleRate * .07), b = c.createBuffer(1, n, c.sampleRate), x = b.getChannelData(0); for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+    const s = c.createBufferSource(), p = c.createBiquadFilter(), h2 = c.createGain(); s.buffer = b; p.type = 'lowpass'; p.frequency.value = 1300; h2.gain.value = .16; s.connect(p).connect(h2).connect(sortie); s.start(t + d);
+  };
+  if (nom === 'trouve') { note(784, 0, .7, .7); note(1046.5, .13, .8); }
+  if (nom === 'range') tampon(0);
+  if (nom === 'timbre') { tampon(0); [659.3, 784, 1046.5].forEach((f, i) => note(f, .2 + i * .11, .8)); }
+  if (nom === 'page') { tampon(0); [523.3, 659.3, 784, 1046.5, 1318.5].forEach((f, i) => note(f, .2 + i * .12, .85, 1.2)); }
+}
+function sonner(nom) { if (muet() || document.hidden) return; try { ctxSon ||= new (window.AudioContext || window.webkitAudioContext)(); if (ctxSon.state === 'suspended') ctxSon.resume(); jouerSon(nom, ctxSon, ctxSon.destination, ctxSon.currentTime + .02); } catch {} }
+// Au moment où le tampon touche le timbre ; rien si on a déjà quitté la page.
+const sonnerDans = (nom, ms) => { const n = tour; setTimeout(() => n === tour && sonner(nom), ms); };
+
 function nouvelle(quand, vues, existante, depuis) {
   let c = vues.at(-1); const barre = h('div', { class: 'avance', role: 'progressbar', 'aria-label': 'Recherche du nom' }, h('i')), grande = h('img', { class: 'photo neuve', alt: 'Votre photo', src: c.toDataURL('image/jpeg', .8) }), zone = h('div', { class: 'choix' }), phrase = h('p', { class: 'voir', role: 'status' }), suite = h('div', { class: 'choix' });
   const bande = vues.length > 1 && h('div', { class: 'bande' }, vues.map((x, i) => h('button', { 'aria-pressed': i === vues.length - 1, 'aria-label': `Image ${i + 1}`, onclick: e => { c = x; for (const b of bande.children) b.setAttribute('aria-pressed', b === e.currentTarget); analyser(); } }, h('img', { src: x.toDataURL('image/jpeg', .5), alt: '' }))));
@@ -239,9 +259,9 @@ function nouvelle(quand, vues, existante, depuis) {
       const premier = (await visites()).filter(x => x.espece === o.nom).at(-1).date; feuillet = Math.max(0, PAGES.findIndex(p => p[2].includes(o.nom)));
       const vus = new Set((await visites()).map(x => x.espece)), complete = !deja && PAGES[feuillet][2].every(n => vus.has(n));
       const suite = [h('button', { class: 'plein grand', onclick: () => fiche(o, true) }, 'Voir sa page'), h('button', { onclick: fermer }, 'Terminer'), h('button', { class: 'lien', style: 'background:none;text-decoration:underline;text-underline-offset:5px', onclick: () => choisir(garder) }, 'Ce n\'est pas lui ?')];
-      if (deja) return ouvrir('C\'est rangé', [h('div', { class: 'heros' }, timbre(o, premier), h('p', { class: 'voir', style: 'text-align:center' }, 'Une photo de plus dans son album')), ...suite], true);
+      if (deja) { ouvrir('C\'est rangé', [h('div', { class: 'heros' }, timbre(o, premier), h('p', { class: 'voir', style: 'text-align:center' }, 'Une photo de plus dans son album')), ...suite], true); return sonnerDans('range', 250); }
       ouvrir('Nouveau timbre', [h('div', { class: 'fete' }, h('div', { class: 'collage' }, trou(o), timbre(o, premier)), h('p', { class: 'voir apres' }, `${o.nom} rejoint votre album`), complete && h('p', { class: 'medaille apres' }, `Page complète : ${PAGES[feuillet][0].toLowerCase()} !`)), ...suite], true);
-      if (!doux.matches) setTimeout(() => navigator.vibrate?.([16, 60, 10]), 1450);
+      sonnerDans(complete ? 'page' : 'timbre', doux.matches ? 200 : 1420); if (!doux.matches) setTimeout(() => navigator.vibrate?.([16, 60, 10]), 1450);
     } catch { annonce('Plus assez de place pour garder la photo.'); }
   };
   let image2;
@@ -253,7 +273,7 @@ function nouvelle(quand, vues, existante, depuis) {
       const r = await Reconnaitre(c, (x, premiere) => { if (n !== tour) return; barre.setAttribute('aria-valuenow', Math.round(x * 100)); barre.firstChild.style.scale = Math.max(.03, x) + ' 1'; if (premiere) phrase.textContent = 'J\'apprends les oiseaux, une seule fois…'; else if (x) phrase.textContent = x < .4 ? 'Je regarde sa forme…' : x < .75 ? 'Je regarde ses couleurs…' : 'Je crois que je sais…'; }); if (n !== tour) return; const [a] = r.liste;
       if (r.aucun > .6) { phrase.textContent = 'Je ne vois pas d\'oiseau sur cette image.'; zone.replaceChildren(); return; }
       phrase.textContent = a.p > .75 ? 'Je suis presque sûr. C\'est lui ?' : a.p > .4 ? 'Je pense que c\'est l\'un d\'eux.' : 'J\'hésite. Lequel lui ressemble ?';
-      zone.replaceChildren(...r.liste.filter((x, i) => !i || x.p > .04).map(x => carte(x.o, x.o.voir)));
+      zone.replaceChildren(...r.liste.filter((x, i) => !i || x.p > .04).map(x => carte(x.o, x.o.voir))); if (a.p > .4) sonner('trouve');
     } catch (e) { if (n === tour) { zone.replaceChildren(); phrase.textContent = 'La recherche n\'a pas pu démarrer. Choisissez dans la liste.'; } }
   }
   // Second avis : seule action qui envoie la photo sur internet, et seulement si on la demande.
@@ -369,6 +389,7 @@ function reglages() {
     h('button', { class: 'plein', onclick: aide }, 'Comment ça marche'),
     h('div', { class: 'note' }, h('h3', {}, 'Inviter quelqu\'un'), h('p', { style: 'margin-top:6px' }, 'Ce lien ouvre la caméra sans avoir à taper le code. Envoyez-le seulement à une personne de confiance.'), h('button', { class: 'plein', onclick: async () => { if (!lire()) return bienvenue(); const u = new URL('./', location.href).href + '#code=' + encodeURIComponent(lire()); if (navigator.share) navigator.share({ title: 'Oiseaux du jardin', text: 'La caméra des oiseaux du jardin', url: u }).catch(() => {}); else { try { await navigator.clipboard.writeText(u); t.textContent = 'Lien copié.'; } catch { t.textContent = 'Le partage n\'est pas possible ici.'; } } } }, 'Envoyer le lien')),
     h('div', { class: 'note' }, h('h3', {}, 'Mettre l\'album à l\'abri'), h('p', { style: 'margin-top:6px' }, 'L\'album n\'existe que sur ce téléphone. Gardez une copie de temps en temps.'), h('div', { class: 'deux', style: 'margin-top:12px' }, h('button', { class: 'plein', style: 'margin:0', onclick: copier }, 'Faire une copie'), h('label', { class: 'bouton', for: 'fImp', style: 'background:var(--papier2)' }, 'Reprendre une copie')), f),
+    h('button', { 'aria-pressed': !muet(), onclick: e => { const b = e.currentTarget, coupe = !muet(); try { localStorage.setItem('oiseaux-sons', coupe ? 'non' : 'oui'); } catch {} b.setAttribute('aria-pressed', !coupe); b.textContent = coupe ? 'Petits sons : coupés' : 'Petits sons : activés'; if (!coupe) sonner('timbre'); } }, muet() ? 'Petits sons : coupés' : 'Petits sons : activés'),
     h('button', { onclick: bienvenue }, 'Changer le code'), t,
     h('p', { class: 'credits' }, 'Reconnaissance : MobileNetV2 iNaturalist Birds (Google, Apache 2.0), complété avec des photos d\'iNaturalist. Elle se fait sur ce téléphone et peut se tromper. Photos et chants : auteurs cités sur chaque page. Polices Young Serif et Mulish (OFL).')]);
 }
