@@ -125,3 +125,6 @@ nav::after{content:"";position:absolute;inset:-5px 0 auto;height:5px;background:
 ::view-transition-group(timbre){animation-duration:.52s;animation-timing-function:var(--sort)}::view-transition-old(root),::view-transition-new(root){animation-duration:.26s}}
 @media(min-width:560px){.fenetre{margin:0 40px}.grille{gap:28px 18px}}
 :is([data-page=album],[data-page=passages]) .ciel .pins{height:72px}
+.lecteur video{display:block;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .6s}.lecteur.vu video{opacity:1}
+.lecteur .attente{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:16px;text-align:center;color:#fff8e8;font-size:19px;font-weight:700}.lecteur .attente[hidden]{display:none}.lecteur .oeuf{width:34px;height:44px;border-radius:50%/60% 60% 40% 40%;background:#f3e3c3;animation:couve 1.8s ease-in-out infinite;transform-origin:50% 90%}
+@keyframes couve{0%,100%{rotate:-9deg}50%{rotate:9deg}}.suite{display:grid;gap:14px}.suite:empty{display:none}@media(prefers-reduced-motion:reduce){.lecteur .oeuf{animation:none}}

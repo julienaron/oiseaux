@@ -181,7 +181,38 @@ const technique = t => h('details', {}, h('summary', {}, 'Détail technique'), h
 const versSmartLife = () => /Android/.test(navigator.userAgent) && h('a', { class: 'bouton plein', style: 'text-decoration:none', href: 'intent://#Intent;package=com.tuya.smartlife;scheme=tuyasmart;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.tuya.smartlife;end' }, 'Ouvrir Smart Life');
 function voirPassage(p, depuis) {
   const i = h('img', { class: 'photo neuve', src: p.image, alt: 'Passage repéré par la caméra', crossorigin: 'anonymous' });
-  ouvrir(maj(`${date(p.t, { weekday: 'long', day: 'numeric' })}, ${heure(p.t)}`), [i, h('button', { class: 'plein grand', onclick: async () => { try { await i.decode(); nouvelle(p.t, [image(i, 1280)]); } catch { annonce('Cette image n\'est plus disponible.'); } } }, 'Quel est cet oiseau ?'), h('div', { class: 'note' }, h('p', {}, `Pour la vidéo : dans Smart Life, ouvrez la caméra, puis le stockage local, et choisissez le ${date(p.t, { day: 'numeric', month: 'long' })} à ${heure(p.t)}.`), versSmartLife())].filter(Boolean), false, depuis?.isConnected ? depuis : null);
+  ouvrir(maj(`${date(p.t, { weekday: 'long', day: 'numeric' })}, ${heure(p.t)}`), [i, h('button', { class: 'plein grand', onclick: async () => { try { await i.decode(); nouvelle(p.t, [image(i, 1280)]); } catch { annonce('Cette image n\'est plus disponible.'); } } }, 'Quel est cet oiseau ?'), h('button', { class: 'plein grand', onclick: () => voirVideo(p) }, 'Voir la vidéo')].filter(Boolean), false, depuis?.isConnected ? depuis : null);
+}
+// ---------- Vidéo enregistrée sur la carte de la caméra ----------
+function voirVideo(p) {
+  if (enMarche()) stop('');
+  const vid = h('video', { playsinline: true, 'aria-label': 'Vidéo enregistrée par la caméra' }), mot = h('p', { role: 'status' }, 'Un instant…'), attente = h('div', { class: 'attente' }, h('span', { class: 'oeuf' }), mot);
+  const cadre = h('div', { class: 'cadre lecteur' }, vid, attente), suite = h('div', { class: 'suite' });
+  let arreter = () => {}, rec, bouts = [], parti = false;
+  const finir = () => { parti = true; arreter(); if (rec?.state === 'recording') rec.stop(); };
+  const lancer = async () => {
+    parti = false; suite.replaceChildren(); attente.hidden = false; cadre.classList.remove('vu');
+    try {
+      const { lireCarte } = await import('./carte.js'); if (parti) return;
+      arreter = lireCarte({ config: () => api('liaison'), t: p.t, video: vid, noter: texte => api('journal', { texte }).catch(() => {}),
+        dire: m => { mot.textContent = m; if (!m) { attente.hidden = true; cadre.classList.add('vu'); enregistrer(); } },
+        fini: () => { if (rec?.state === 'recording') rec.stop(); },
+        rate: (m, detail) => { if (cadre.classList.contains('vu')) { if (rec?.state === 'recording') rec.stop(); return; } attente.hidden = true; suite.replaceChildren(...[h('div', { class: 'note' }, h('p', {}, m), detail && technique(detail), h('button', { class: 'plein', onclick: lancer }, 'Réessayer')), h('div', { class: 'note' }, h('p', {}, 'Elle reste aussi dans Smart Life, au stockage local.'), versSmartLife())]); } });
+      if (parti) arreter();
+    } catch { attente.hidden = true; suite.replaceChildren(h('div', { class: 'note' }, h('p', {}, 'Pas d\'internet sur ce téléphone. Vérifiez le Wi-Fi, puis réessayez.'), h('button', { class: 'plein', onclick: lancer }, 'Réessayer'))); }
+  };
+  // La caméra ne lit qu'une fois : on garde ce qui passe, pour pouvoir revoir et ranger la vidéo.
+  const enregistrer = () => {
+    try {
+      const type = ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+      bouts = []; rec = new MediaRecorder(vid.srcObject, type ? { mimeType: type } : {}); rec.ondataavailable = e => e.data.size && bouts.push(e.data);
+      rec.onstop = () => { if (parti || !bouts.length) return; const blob = new Blob(bouts, { type: rec.mimeType.split(';')[0] || 'video/webm' });
+        vid.srcObject = null; vid.src = url(blob); vid.controls = true;
+        suite.replaceChildren(h('button', { class: 'plein grand', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { await bd('films', 'readwrite', s => s.put({ id: id(), date: p.t, blob, vignette: null })); b.replaceWith(h('p', { class: 'voir', style: 'text-align:center' }, 'Vidéo gardée dans Mes films')); films(); } catch { b.disabled = false; annonce('Plus assez de place pour garder la vidéo.'); } } }, 'Garder cette vidéo'), h('button', { onclick: () => { const c = image(vid, 1280); if (c) nouvelle(p.t, [c]); } }, 'Quel est cet oiseau ?')); };
+      rec.start(1000);
+    } catch { rec = null; }
+  };
+  Promise.resolve(ouvrir(`Vidéo de ${heure(p.t)}`, [cadre, suite])).then(() => { if (!cadre.isConnected) return; son = { pause: finir }; lancer(); });
 }
 $('bMaj').onclick = passages;
 
