@@ -1,4 +1,4 @@
-const C = 'oiseaux-v16', F = ['./', 'index.html', 'style.css', 'oiseaux.js', 'reconnaitre.js', 'app.js', 'carte.js', 'hls.min.js', 'ciel.js', 'young-serif.woff2', 'mulish.woff2', 'manifest.webmanifest', 'icone-192.png'];
+const C = 'oiseaux-v17', F = ['./', 'index.html', 'style.css', 'oiseaux.js', 'reconnaitre.js', 'app.js', 'carte.js', 'hls.min.js', 'ciel.js', 'young-serif.woff2', 'mulish.woff2', 'manifest.webmanifest', 'icone-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('oiseaux-v') && x !== C).map(x => caches.delete(x)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {

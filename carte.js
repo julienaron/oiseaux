@@ -20,13 +20,17 @@ async function lecteurH265(video, pas) {
     const m = setTimeout(() => { minuteries.delete(m); dessiner(f); }, Math.max(0, base + du - heure0 - performance.now())); minuteries.add(m); } }); dec.configure(config); };
   const range = new Map(); let suivant = null, tard; let sons = [];
   const livrer = () => {
-    if (!unites.length) return; const u = unites, k = cle; unites = []; cle = false;
+    if (!unites.length) return; const u = unites, k = cle; unites = []; cle = false; dessin = false;
+    if (temps === livre) figee = true; livre = temps; const quand = figee ? performance.now() * 90 : temps;
     if (attendCle && !k) return; if (k) { compte.cles++; for (const n of [34, 33, 32]) if (reglages[n] && !u.some(x => (x[0] >> 1 & 63) === n)) u.unshift(reglages[n]); }
     const data = new Uint8Array(u.reduce((a, x) => a + 4 + x.length, 0)); let o = 0; for (const x of u) { data.set(DEBUT, o); data.set(x, o + 4); o += 4 + x.length; }
-    attendCle = false; if (dec.state === 'configured') dec.decode(new EncodedVideoChunk({ type: k ? 'key' : 'delta', timestamp: Math.round(temps / 90 * 1000), data }));
+    attendCle = false; if (dec.state === 'configured') dec.decode(new EncodedVideoChunk({ type: k ? 'key' : 'delta', timestamp: Math.round(quand / 90 * 1000), data }));
   };
-  const unite = n => { const t = n[0] >> 1 & 63; if (t >= 32 && t <= 34) reglages[t] = n.slice(); if (t >= 16 && t <= 21) cle = true; if (t < 35) unites.push(n.slice()); };
-  let tour = 0, brutPrec = null;
+  const coller = l => { const x = new Uint8Array(l.reduce((a, y) => a + y.length, 0)); let p = 0; for (const y of l) { x.set(y, p); p += y.length; } return x; };
+  // Une nouvelle image commence à son premier morceau, même si la caméra n'avance pas son horloge.
+  let dessin = false;
+  const unite = n => { const t = n[0] >> 1 & 63; if (dessin && (t < 32 ? n[2] & 128 : t < 36)) livrer(); if (t < 32) dessin = true; if (t >= 32 && t <= 34) reglages[t] = n.slice(); if (t >= 16 && t <= 21) cle = true; if (t < 35) unites.push(n.slice()); };
+  let livre = null, figee = false, tour = 0, brutPrec = null;
   return {
     compte, dernier: () => dernier, reste: () => minuteries.size,
     son(p) { sons.push(p); }, vider: () => livrer(),
@@ -39,7 +43,7 @@ async function lecteurH265(video, pas) {
       const sortir = () => { while (range.has(suivant)) { const x = range.get(suivant); range.delete(suivant); suivant = suivant + 1 & 65535; this.paquet(x, 0); } };
       sortir(); clearTimeout(tard); if (range.size) { const sauter = () => { if (!range.size) return; suivant = [...range.keys()].sort((a, b) => (a - suivant & 65535) - (b - suivant & 65535))[0]; sortir(); if (range.size) tard = setTimeout(sauter, 200); }; range.size > 60 ? sauter() : tard = setTimeout(sauter, 200); }
     },
-    demarrer() { actif = true; unites = []; morceau = null; seq = null; heure0 = null; neuf(); },
+    demarrer() { actif = true; unites = []; morceau = null; seq = null; heure0 = null; livre = null; dessin = false; neuf(); },
     fermer() { actif = false; minuteries.forEach(clearTimeout); try { dec?.close(); } catch {} },
     paquet(b, ssrc) {
       if (b.length < 13) return; const d = new DataView(b.buffer, b.byteOffset, b.length), pt = b[1] & 127;
@@ -50,7 +54,10 @@ async function lecteurH265(video, pas) {
       if (brutPrec !== null && brut < brutPrec && brutPrec - brut > 2 ** 31) tour += 2 ** 32; brutPrec = brut; const ts = brut + tour;
       if (ts !== temps) { livrer(); temps = ts; }
       const n = b.subarray(o, fin), t = n[0] >> 1 & 63; compte.types[t] = (compte.types[t] || 0) + 1;
-      if (t === 49) { const e = n[2]; if (e & 128) morceau = [new Uint8Array([n[0] & 129 | (e & 63) << 1, n[1]])]; if (morceau) { morceau.push(n.slice(3)); if (e & 64) { const x = new Uint8Array(morceau.reduce((a, y) => a + y.length, 0)); let p = 0; for (const y of morceau) { x.set(y, p); p += y.length; } morceau = null; unite(x); } } }
+      // Tuya range du H.265 dans les paquets du H.264 : groupe (24) ou morceaux (28), avec le premier octet coupé en deux.
+      if ((n[0] & 31) === 24) { for (let p = 1; p + 2 < n.length;) { const l = n[p] << 8 | n[p + 1]; if (l) unite(n.subarray(p + 2, p + 2 + l)); p += 2 + l; } }
+      else if ((n[0] & 31) === 28) { const e = n[1]; if (e & 128) morceau = [new Uint8Array([n[0] & 224 | e & 31])]; if (morceau) { morceau.push(n.slice(2)); if (e & 64) { const x = coller(morceau); morceau = null; unite(x); } } }
+      else if (t === 49) { const e = n[2]; if (e & 128) morceau = [new Uint8Array([n[0] & 129 | (e & 63) << 1, n[1]])]; if (morceau) { morceau.push(n.slice(3)); if (e & 64) { const x = coller(morceau); morceau = null; unite(x); } } }
       else if (t === 48) { for (let p = 2; p + 2 < n.length;) { const l = n[p] << 8 | n[p + 1]; unite(n.subarray(p + 2, p + 2 + l)); p += 2 + l; } }
       else unite(n);
       if (b[1] & 128) livrer();
