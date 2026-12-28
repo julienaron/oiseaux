@@ -86,7 +86,7 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
     const dis = (type, msg) => { try { dc.send(JSON.stringify({ type, msg })); } catch {} };
     const S = {
       envoyer, casse, natif: false,
-      fermer() { if (clos) return; clos = true; clearInterval(relance); mq.off('message', recu); try { envoyer(302, 'disconnect', { mode: 'webrtc' }); } catch {} if (h2) { const k = h2.compte; pas(`paquets ${k.paquets} images ${k.images} clés ${k.cles} trous ${k.perdus} autres ${JSON.stringify(k.autres).slice(0, 200)}`); h2.fermer(); } try { pc?.close(); } catch {} },
+      fermer() { if (clos) return; clos = true; clearInterval(relance); mq.off('message', recu); try { if (S.joue) envoyer(312, 'playbackOperation', { mode: 'webrtc', operation: 'stop' }, crypto.randomUUID()); envoyer(302, 'disconnect', { mode: 'webrtc' }); } catch {} if (h2) { const k = h2.compte; pas(`paquets ${k.paquets} images ${k.images} clés ${k.cles} trous ${k.perdus} autres ${JSON.stringify(k.autres).slice(0, 200)}`); h2.fermer(); } try { pc?.close(); } catch {} },
       async relier() {
         pc = new RTCPeerConnection({ iceServers: c.ices, bundlePolicy: 'max-bundle' });
         // Le son d'abord, sinon la caméra répond de travers ; et un message court, car elle n'accepte que 8 Ko.
@@ -110,13 +110,13 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
       serrer: () => Promise.race([new Promise(ok => { S.poignee = ok; dis('codec', ''); }), attendre(6000), casse]),
       liste: () => Promise.race([casse, new Promise((ok, non) => {
         const j = new Date(t), tout = [], demander = () => envoyer(312, 'recordQueryByDay', { mode: 'webrtc', pageId: -1, channel: 0, event: 'all', year: j.getFullYear(), month: j.getMonth() + 1, day: j.getDate() }, crypto.randomUUID());
-        let n = 0; const fin = setTimeout(() => tout.length ? ok(tout) : non(new Error('liste muette')), 20000);
+        let n = 0; const fin = setTimeout(() => tout.length ? ok(tout) : non(new Error('liste muette')), 45000);
         ecoutes.set('recordQueryByDay', d => {
-          if (d.resCode === -6 && n++ < 4) return setTimeout(demander, 400 * n);
+          if ([-6, -23].includes(d.resCode) && n++ < 8) { if (n === 2) dire('La carte se réveille…'); return setTimeout(demander, 2500); }
           if (d.resCode) { clearTimeout(fin); return non(new Error('liste ' + d.resCode)); }
           tout.push(...(d.files || [])); if (d.totalPageNum === undefined || d.pageId >= d.totalPageNum) { clearTimeout(fin); ok(tout); }
-        }); demander(); })]),
-      jouer: (f, depart) => Promise.race([casse, new Promise((ok, non) => { ecoutes.set('playbackStart', d => d?.resCode ? non(new Error('lecture ' + d.resCode)) : ok()); setTimeout(() => ok(), 4000);
+        }); pas(`jour ${j.getDate()}/${j.getMonth() + 1}`); demander(); })]),
+      jouer: (f, depart) => Promise.race([casse, new Promise((ok, non) => { S.joue = true; ecoutes.set('playbackStart', d => d?.resCode ? non(new Error('lecture ' + d.resCode)) : ok()); setTimeout(() => ok(), 4000);
         envoyer(312, 'playbackStart', { mode: 'webrtc', operation: 'start', st: f.st, ed: f.ed, playTime: depart, webrtc_sessionid: session }, crypto.randomUUID()); })]),
       quandFini: f => ecoutes.set('playbackFinish', f),
       async debit() { let r = ''; (await pc.getStats()).forEach(x => { if (x.type === 'inbound-rtp') r += ` ${x.kind} ${x.packetsReceived}p ${x.bytesReceived}o ${x.framesReceived ?? ''}r ${x.framesDecoded ?? ''}d ${x.decoderImplementation ?? ''}`; }); pas('débit' + (r || ' rien')); },
@@ -131,6 +131,7 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
     dire('Je réveille la caméra…');
     [c] = await Promise.all([config(), charger()]); if (ferme) return;
     m = c.messagerie; moi = m.de.split('/')[3]; const h265 = c.videos.find(v => v.flux === 2)?.codec === 4;
+    if (String(c.carte) === '5') throw stop('La caméra ne trouve plus sa carte mémoire.', 'carte absente');
     pas(`fiche ${c.videos.map(v => v.flux + ':' + v.codec).join(',') || 'vide'}`);
     mq = window.mqtt.connect(m.url, { clientId: m.client, username: m.nom, password: m.passe, keepalive: 60, connectTimeout: 12000, reconnectPeriod: 0, protocolVersion: 4 });
     await new Promise((ok, non) => { mq.once('connect', ok); mq.once('error', e => non(new Error('messagerie ' + e.message))); mq.once('close', () => non(new Error('messagerie fermée'))); setTimeout(() => non(new Error('messagerie muette')), 15000); });
@@ -138,13 +139,14 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
     await mq.subscribeAsync(m.de, { qos: 1 }); if (ferme) return;
     if (c.reveil) mq.publish('m/w/' + c.id, new Uint8Array(c.reveil.match(/../g).map(h => parseInt(h, 16))), { qos: 1 });
 
-    let f, depart;
+    let f, depart, sansListe = false;
     // Chaque façon de faire rend vrai si une image s'affiche.
     const facons = [
       ['voie ordinaire', async () => {
         const S = courant = ouvrirSession('voie ordinaire', {}); await S.relier(); if (ferme) return true;
         dire('Je cherche la vidéo sur la carte…');
-        const liste = await S.liste(), s = t / 1000, ecart = x => s < x.st ? x.st - s : s > x.ed ? s - x.ed : 0; pas(`${liste.length} vidéos`);
+        let liste; const s = t / 1000; try { liste = await S.liste(); } catch (e) { if (ferme || !/^liste/.test(e.message)) throw e; pas(e.message + ', à l\'aveugle'); sansListe = true; liste = [{ st: Math.floor(s), ed: Math.floor(s) + 15 }]; }
+        const ecart = x => s < x.st ? x.st - s : s > x.ed ? s - x.ed : 0; pas(`${liste.length} vidéos`);
         f = liste.filter(x => x.st).sort((a, b) => ecart(a) - ecart(b))[0];
         if (!f || ecart(f) > 90) throw stop('Pas de vidéo sur la carte à cette heure-là.', f ? `écart ${Math.round(ecart(f))}s` : 'liste vide');
         depart = f.ed - f.st > 120 ? Math.max(f.st, Math.floor(s) - 5) : f.st; pas(`choix ${f.ed - f.st}s écart ${Math.round(ecart(f))}s`); dire('La vidéo arrive…');
@@ -173,6 +175,7 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
       } catch (e) { if (ferme) return; if (e.texte) throw e; derniere = e; pas('raté ' + e.message); }
       courant?.fermer(); await attendre(900); if (ferme) return;
     }
+    if (sansListe) throw stop('La carte de la caméra ne répond pas. Fermez Smart Life et la page Tuya, attendez cinq minutes, puis réessayez.', 'carte ' + (c.carte ?? '?') + ', ' + derniere.message);
     throw derniere;
   })().catch(e => echec(e.texte || (e.code || /internet/.test(e.message) ? e.message : f0(e)), e.detail || e.message));
   const f0 = e => /image/.test(e.message) ? 'La vidéo n\'arrive pas. Réessayez.' : 'Je n\'arrive pas à joindre la carte de la caméra.';
