@@ -1,6 +1,5 @@
 // Lecture d'une vidéo de la carte mémoire : liaison directe entre le téléphone et la caméra.
 const attendre = ms => new Promise(r => setTimeout(r, ms)), hasard = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => (x % 36).toString(36)).join('');
-const CODECS = { audio: /PCM[AU]/i, video: /H264/i };
 let biblio;
 const charger = () => biblio ||= new Promise((ok, non) => { const s = document.createElement('script'); s.src = 'mqtt.min.js'; s.onload = ok; s.onerror = () => { biblio = null; s.remove(); non(new Error('Pas d\'internet sur ce téléphone.')); }; document.head.append(s); });
 
@@ -34,7 +33,7 @@ async function lecteurH265(video, pas) {
     paquet(b, ssrc) {
       if (b.length < 13) return; const d = new DataView(b.buffer, b.byteOffset, b.length), pt = b[1] & 127;
       let o = 12 + 4 * (b[0] & 15); if (b[0] & 16) o += 4 + 4 * d.getUint16(o + 2); const fin = b[0] & 32 ? b.length - b[b.length - 1] : b.length; if (fin - o < 3) return;
-      if (ssrc ? d.getUint32(8) !== ssrc : pt < 95) { const c = compte.autres; c[pt] = c[pt] || { n: 0, taille: fin - o, t: d.getUint32(4), octets: [...b.slice(o, o + 6)].join('.') }; if (++c[pt].n === 2) c[pt].pasTemps = d.getUint32(4) - c[pt].t; return; }
+      if (ssrc !== undefined ? d.getUint32(8) !== ssrc : pt < 95) { const c = compte.autres; c[pt] = c[pt] || { n: 0, taille: fin - o, t: d.getUint32(4), octets: [...b.slice(o, o + 6)].join('.') }; if (++c[pt].n === 2) c[pt].pasTemps = d.getUint32(4) - c[pt].t; return; }
       compte.paquets++; dernier = Date.now(); if (!actif) return;
       const q = d.getUint16(2), brut = d.getUint32(4); if (seq !== null && q !== (seq + 1 & 65535)) { compte.perdus++; morceau = null; } seq = q;
       if (brutPrec !== null && brut < brutPrec && brutPrec - brut > 2 ** 31) tour += 2 ** 32; brutPrec = brut; const ts = brut + tour;
@@ -48,93 +47,134 @@ async function lecteurH265(video, pas) {
   };
 }
 
+const NATIF = self.NATIF_ESSAI || 'H265';
+// La caméra annonce toujours « H264 », même quand elle envoie du H.265 : on lui montre l'étiquette qu'elle attend.
+function deguiser(sdp) {
+  const n = sdp.match(new RegExp(`a=rtpmap:(\\d+) ${NATIF}/90000`))?.[1]; if (!n) return null;
+  const ligne = sdp.match(new RegExp(`a=fmtp:${n} [^\r\n]*`))?.[0];
+  const sansFmtp = x => x.replace(new RegExp(`a=fmtp:${n} [^\r\n]*\r\n`, 'g'), '');
+  return {
+    aller: sansFmtp(sdp).replace(`a=rtpmap:${n} ${NATIF}/90000`, `a=rtpmap:${n} H264/90000\r\na=fmtp:${n} level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f`),
+    retour: x => sansFmtp(x).replace(new RegExp(`a=rtpmap:${n} H264/90000`, 'i'), `a=rtpmap:${n} ${NATIF}/90000` + (ligne ? '\r\n' + ligne : '')),
+  };
+}
+
 /** Joue sur `video` l'enregistrement le plus proche de `t`. Rend une fonction qui arrête tout. */
 export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
-  let mq, pc, canal, h2, ferme = false, vu = false, relance, garde; const etapes = [], ecoutes = new Map(), session = hasard(32), debut = Date.now();
+  let mq, c, m, moi, ferme = false, vu = false, courant, garde; const etapes = [], debut = Date.now();
   const pas = x => { etapes.push(`${((Date.now() - debut) / 1000).toFixed(1)}s ${x}`); };
-  const bilan = () => { if (etapes.length) noter?.(etapes.splice(0).join(' | ')); };
-  const arreter = () => {
-    if (ferme) return; ferme = true; clearInterval(relance); clearTimeout(garde);
-    try { envoyer(302, 'disconnect', { mode: 'webrtc' }); } catch {}
-    if (h2) { const k = h2.compte; pas(`h265 paquets ${k.paquets} images ${k.images} clés ${k.cles} trous ${k.perdus} autres ${JSON.stringify(k.autres).slice(0, 260)}`); h2.fermer(); }
-    try { pc?.close(); } catch {} setTimeout(() => { try { mq?.end(true); } catch {} }, 400); bilan();
-  };
+  const bilan = () => { while (etapes.length) { let l = ''; while (etapes.length && l.length + etapes[0].length < 800) l += (l && ' | ') + etapes.shift(); if (!l) l = etapes.shift().slice(0, 800); noter?.(l); } };
+  const arreter = () => { if (ferme) return; ferme = true; clearTimeout(garde); courant?.fermer(); setTimeout(() => { try { mq?.end(true); } catch {} }, 400); bilan(); };
   const echec = (texte, detail) => { if (ferme) return; pas('échec ' + (detail || texte)); arreter(); rate(texte, detail); };
-  let envoyer = () => {};
+  const stop = (texte, detail) => Object.assign(new Error(detail || texte), { texte });
+
+  // Une liaison avec la caméra. `canal` : images H.265 par le canal de données ; sinon par la voie ordinaire.
+  function ouvrirSession(nom, { canal, h2 }) {
+    const session = hasard(32), ecoutes = new Map(), file = [], bouts = []; let pc, dc, relance, clos = false, repondu = false, partie = false, pret, ssrc, masque, casser; pas(`— ${nom}`);
+    const casse = new Promise((_, non) => { casser = non; }); casse.catch(() => {});
+    const envoyer = (protocol, type, msg, tid = '') => mq.publish(m.vers, JSON.stringify({ protocol, pv: '2.2', t: Math.floor(Date.now() / 1000), data: { header: { type, from: moi, to: c.id, sub_dev_id: '', sessionid: session, moto_id: c.moto, tid }, msg } }), { qos: 1 });
+    const ajouter = k => pc.addIceCandidate({ sdpMid: '0', sdpMLineIndex: 0, candidate: k }).catch(() => {});
+    const recu = (_, brut) => {
+      let x; try { x = JSON.parse(brut.toString()); } catch { return; }
+      const e = x.data?.header, d = x.data?.msg; if (!e || e.sessionid !== session || clos) return;
+      if (e.type === 'answer') { if (repondu) return; repondu = true; clearInterval(relance); pas('réponse ' + (d.sdp.match(/a=rtpmap:\d+ [^\r\n]*/g) || []).map(z => z.slice(9)).join(',').slice(0, 120)); pc.setRemoteDescription({ type: 'answer', sdp: masque ? masque.retour(d.sdp) : d.sdp }).then(() => file.splice(0).forEach(ajouter)).catch(z => casser(new Error('réponse ' + z.message))); }
+      else if (e.type === 'candidate') { const k = String(d.candidate || '').replace(/^a=/, '').trim(); if (k) pc.remoteDescription ? ajouter(k) : file.push(k); }
+      else if (e.type === 'disconnect') { pas('fermée ' + JSON.stringify(d).slice(0, 120)); casser(d?.sdk_code === 12 || d?.info === 'refused' ? stop('La caméra est déjà utilisée. Fermez Smart Life et le direct, puis réessayez.', 'occupée') : new Error('coupée')); }
+      else { if (e.type !== 'recordQueryByDay' || d?.resCode) pas(`${e.type} ${d?.resCode ?? ''}`); ecoutes.get(e.type)?.(d); }
+    };
+    mq.on('message', recu);
+    const dis = (type, msg) => { try { dc.send(JSON.stringify({ type, msg })); } catch {} };
+    const S = {
+      envoyer, casse, natif: false,
+      fermer() { if (clos) return; clos = true; clearInterval(relance); mq.off('message', recu); try { envoyer(302, 'disconnect', { mode: 'webrtc' }); } catch {} if (h2) { const k = h2.compte; pas(`paquets ${k.paquets} images ${k.images} clés ${k.cles} trous ${k.perdus} autres ${JSON.stringify(k.autres).slice(0, 200)}`); h2.fermer(); } try { pc?.close(); } catch {} },
+      async relier() {
+        pc = new RTCPeerConnection({ iceServers: c.ices, bundlePolicy: 'max-bundle' });
+        // Le son d'abord, sinon la caméra répond de travers ; et un message court, car elle n'accepte que 8 Ko.
+        const capables = g => RTCRtpReceiver.getCapabilities?.(g)?.codecs || [], h265 = c.videos.find(v => v.flux === 2)?.codec === 4;
+        const choix = { audio: capables('audio').filter(k => /PCM[AU]/i.test(k.mimeType)), video: capables('video').filter(k => /H264/i.test(k.mimeType) && !/packetization-mode=0/.test(k.sdpFmtpLine || '')) };
+        if (h265 && !canal) { const k = capables('video').filter(k => k.mimeType.toUpperCase() === 'VIDEO/' + NATIF).slice(0, 1); if (k.length) { choix.video = k; S.natif = true; } pas(S.natif ? 'H.265 direct' : 'pas de H.265 direct'); }
+        for (const [g, sens] of [['audio', 'sendrecv'], ['video', 'recvonly']]) { const r = pc.addTransceiver(g, { direction: sens }); if (choix[g].length) try { r.setCodecPreferences(choix[g]); } catch {} }
+        const flux = new MediaStream(); pc.ontrack = e => { pas('piste ' + e.track.kind); if (!canal) { flux.addTrack(e.track); video.srcObject = flux; } };
+        if (canal) { dc = pc.createDataChannel('fmp4Stream', { maxRetransmits: 5 }); dc.binaryType = 'arraybuffer'; let ouvert; pret = new Promise(ok => { ouvert = ok; }); S.pret = pret; dc.onopen = () => { pas('canal'); ouvert(); };
+          dc.onmessage = e => { if (typeof e.data !== 'string') return h2.paquet(new Uint8Array(e.data), ssrc); let x; try { x = JSON.parse(e.data); } catch { return; } pas(`canal ${x.type} ${String(x.msg).slice(0, 60)}`);
+            if (x.type === 'codec') dis('start', 'frame'); if (x.type === 'recv') { try { ssrc = JSON.parse(x.msg).video.ssrc; } catch {} dis('complete', ''); S.poignee?.(); } }; }
+        const relie = new Promise((ok, non) => { pc.onconnectionstatechange = () => { pas(pc.connectionState); if (pc.connectionState === 'connected') ok(); if (pc.connectionState === 'failed') non(new Error('liaison impossible')); }; setTimeout(() => non(new Error(repondu ? 'liaison trop longue' : 'caméra muette')), 40000); }); relie.catch(() => {});
+        const offre = await pc.createOffer();
+        pc.onicecandidate = e => { if (!e.candidate?.candidate || e.candidate.candidate.includes('.local')) return; const k = { mode: 'webrtc', candidate: 'a=' + e.candidate.candidate }; bouts.push(k); if (partie && !clos) envoyer(302, 'candidate', k); };
+        await pc.setLocalDescription(offre); if (S.natif) masque = deguiser(offre.sdp);
+        const corps = { mode: 'webrtc', sdp: (masque?.aller || offre.sdp).replace(/\r\na=extmap[^\r\n]*/g, ''), stream_type: 0, auth: c.auth, datachannel_enable: !!canal, token: c.ices, replay: { is_replay: 1 } };
+        const proposer = () => { partie = true; envoyer(302, 'offer', corps); bouts.forEach(k => envoyer(302, 'candidate', k)); };
+        proposer(); pas(`offre ${corps.sdp.length}`); let essais = 0; relance = setInterval(() => ++essais > 6 ? clearInterval(relance) : proposer(), 4000);
+        await Promise.race([relie, casse]); if (canal) await Promise.race([pret, casse, attendre(6000)]);
+      },
+      serrer: () => Promise.race([new Promise(ok => { S.poignee = ok; dis('codec', ''); }), attendre(6000), casse]),
+      liste: () => Promise.race([casse, new Promise((ok, non) => {
+        const j = new Date(t), tout = [], demander = () => envoyer(312, 'recordQueryByDay', { mode: 'webrtc', pageId: -1, channel: 0, event: 'all', year: j.getFullYear(), month: j.getMonth() + 1, day: j.getDate() }, crypto.randomUUID());
+        let n = 0; const fin = setTimeout(() => tout.length ? ok(tout) : non(new Error('liste muette')), 20000);
+        ecoutes.set('recordQueryByDay', d => {
+          if (d.resCode === -6 && n++ < 4) return setTimeout(demander, 400 * n);
+          if (d.resCode) { clearTimeout(fin); return non(new Error('liste ' + d.resCode)); }
+          tout.push(...(d.files || [])); if (d.totalPageNum === undefined || d.pageId >= d.totalPageNum) { clearTimeout(fin); ok(tout); }
+        }); demander(); })]),
+      jouer: (f, depart) => Promise.race([casse, new Promise((ok, non) => { ecoutes.set('playbackStart', d => d?.resCode ? non(new Error('lecture ' + d.resCode)) : ok()); setTimeout(() => ok(), 4000);
+        envoyer(312, 'playbackStart', { mode: 'webrtc', operation: 'start', st: f.st, ed: f.ed, playTime: depart, webrtc_sessionid: session }, crypto.randomUUID()); })]),
+      quandFini: f => ecoutes.set('playbackFinish', f),
+      async debit() { let r = ''; (await pc.getStats()).forEach(x => { if (x.type === 'inbound-rtp') r += ` ${x.kind} ${x.packetsReceived}p ${x.bytesReceived}o ${x.framesReceived ?? ''}r ${x.framesDecoded ?? ''}d ${x.decoderImplementation ?? ''}`; }); pas('débit' + (r || ' rien')); },
+    };
+    return S;
+  }
+  // Attend une vraie image. Rend false si rien ne vient à temps.
+  const image = (S, ms, h2) => Promise.race([S.casse, new Promise(ok => {
+    const oui = () => video.videoWidth && ok(true); if (!h2) video.play().catch(() => {}); video.onloadeddata = oui; if (video.readyState >= 2) oui(); setTimeout(() => ok(false), ms); })]);
+
   (async () => {
     dire('Je réveille la caméra…');
-    const [c] = await Promise.all([config(), charger()]); if (ferme) return;
-    const m = c.messagerie, moi = m.de.split('/')[3], principal = c.videos.find(v => v.flux === 2);
+    [c] = await Promise.all([config(), charger()]); if (ferme) return;
+    m = c.messagerie; moi = m.de.split('/')[3]; const h265 = c.videos.find(v => v.flux === 2)?.codec === 4;
     pas(`fiche ${c.videos.map(v => v.flux + ':' + v.codec).join(',') || 'vide'}`);
-    // 2 = H.264, 4 = H.265 : la carte contient l'image principale, qui voyage par un canal à part quand elle est en H.265.
-    const h265 = principal?.codec === 4;
-    if (h265) { h2 = await lecteurH265(video, pas); if (ferme) return; if (!h2) return echec('Ce téléphone ne sait pas lire le format de cette caméra.', 'H.265 absent'); pas('lecteur H.265'); }
     mq = window.mqtt.connect(m.url, { clientId: m.client, username: m.nom, password: m.passe, keepalive: 60, connectTimeout: 12000, reconnectPeriod: 0, protocolVersion: 4 });
-    envoyer = (protocol, type, msg, tid = '') => mq.publish(m.vers, JSON.stringify({ protocol, pv: '2.2', t: Math.floor(Date.now() / 1000), data: { header: { type, from: moi, to: c.id, sub_dev_id: '', sessionid: session, moto_id: c.moto, tid }, msg } }), { qos: 1 });
     await new Promise((ok, non) => { mq.once('connect', ok); mq.once('error', e => non(new Error('messagerie ' + e.message))); mq.once('close', () => non(new Error('messagerie fermée'))); setTimeout(() => non(new Error('messagerie muette')), 15000); });
-    pas('messagerie'); mq.on('error', e => pas('messagerie ' + e.message));
+    pas('messagerie'); mq.on('error', e => pas('messagerie ' + e.message)); mq.on('close', () => { if (!ferme) pas('messagerie coupée'); });
     await mq.subscribeAsync(m.de, { qos: 1 }); if (ferme) return;
-    const file = []; let repondu = false;
-    mq.on('message', (_, brut) => {
-      let x; try { x = JSON.parse(brut.toString()); } catch { return; }
-      const e = x.data?.header, d = x.data?.msg; if (!e || e.sessionid !== session || ferme) return;
-      if (e.type === 'answer' && !repondu) { repondu = true; clearInterval(relance); pas('réponse'); pc.setRemoteDescription({ type: 'answer', sdp: d.sdp }).then(() => file.splice(0).forEach(ajouter)).catch(z => echec('La caméra a mal répondu.', 'réponse ' + z.message)); }
-      else if (e.type === 'candidate') { const k = String(d.candidate || '').replace(/^a=/, '').trim(); if (k) pc.remoteDescription ? ajouter(k) : file.push(k); }
-      else if (e.type === 'disconnect') { pas('fermée ' + JSON.stringify(d).slice(0, 120)); d?.sdk_code === 12 || d?.info === 'refused' ? echec('La caméra est déjà utilisée. Fermez Smart Life et le direct, puis réessayez.', 'occupée') : echec('La caméra a coupé.', 'coupée'); }
-      else if (e.type === 'playbackFinish') { pas('fin'); const t0 = Date.now(), voir = () => { if (ferme) return; if (h2 && Date.now() - t0 < 25000 && (Date.now() - h2.dernier() < 1200 || h2.reste())) return setTimeout(voir, 300); if (!vu) return echec('La vidéo est passée, mais sans image.', 'sans image'); arreter(); fini(); }; setTimeout(voir, 500); }
-      else { if (e.type !== 'recordQueryByDay' || d?.resCode) pas(`${e.type} ${d?.resCode ?? ''}`); ecoutes.get(e.type)?.(d); }
-    });
-    const ajouter = k => pc.addIceCandidate({ sdpMid: '0', sdpMLineIndex: 0, candidate: k }).catch(() => {});
     if (c.reveil) mq.publish('m/w/' + c.id, new Uint8Array(c.reveil.match(/../g).map(h => parseInt(h, 16))), { qos: 1 });
 
-    pc = new RTCPeerConnection({ iceServers: c.ices, bundlePolicy: 'max-bundle' });
-    // Le son d'abord, sinon la caméra répond de travers ; et un message court, car elle n'accepte que 8 Ko.
-    for (const [genre, sens] of [['audio', 'sendrecv'], ['video', 'recvonly']]) {
-      const r = pc.addTransceiver(genre, { direction: sens }), l = RTCRtpReceiver.getCapabilities?.(genre)?.codecs.filter(k => CODECS[genre].test(k.mimeType) && !/packetization-mode=0/.test(k.sdpFmtpLine || ''));
-      if (l?.length) try { r.setCodecPreferences(l); } catch {}
+    let f, depart;
+    // Chaque façon de faire rend vrai si une image s'affiche.
+    const facons = [
+      ['voie ordinaire', async () => {
+        const S = courant = ouvrirSession('voie ordinaire', {}); await S.relier(); if (ferme) return true;
+        dire('Je cherche la vidéo sur la carte…');
+        const liste = await S.liste(), s = t / 1000, ecart = x => s < x.st ? x.st - s : s > x.ed ? s - x.ed : 0; pas(`${liste.length} vidéos`);
+        f = liste.filter(x => x.st).sort((a, b) => ecart(a) - ecart(b))[0];
+        if (!f || ecart(f) > 90) throw stop('Pas de vidéo sur la carte à cette heure-là.', f ? `écart ${Math.round(ecart(f))}s` : 'liste vide');
+        depart = f.ed - f.st > 120 ? Math.max(f.st, Math.floor(s) - 5) : f.st; pas(`choix ${f.ed - f.st}s écart ${Math.round(ecart(f))}s`); dire('La vidéo arrive…');
+        if (h265 && !S.natif) return false;
+        surveiller(S); await S.jouer(f, depart); const ok = await image(S, h265 ? 8000 : 25000); await S.debit(); return ok;
+      }],
+      ...(h265 ? [
+        ['canal, lecture avant', S => S.jouer(f, depart).then(() => { S.h2.demarrer(); return S.serrer(); })],
+        ['canal, lecture après', S => S.serrer().then(() => S.jouer(f, depart)).then(() => S.h2.demarrer())],
+      ].map(([nom, ordre]) => [nom, async () => {
+        const h2 = await lecteurH265(video, pas); if (!h2) throw stop('Ce téléphone ne sait pas lire le format de cette caméra.', 'H.265 absent');
+        video.srcObject = null; const S = courant = ouvrirSession(nom, { canal: true, h2 }); S.h2 = h2; await S.relier(); if (ferme) return true;
+        surveiller(S, h2); await ordre(S); return image(S, 9000, h2);
+      }]) : []),
+    ];
+    function surveiller(S, h2) {
+      S.quandFini(() => { const t0 = Date.now(), voir = () => { if (ferme || courant !== S) return; if (h2 && Date.now() - t0 < 25000 && (Date.now() - h2.dernier() < 1200 || h2.reste())) return setTimeout(voir, 300); if (!vu) return; arreter(); fini(); }; setTimeout(voir, 500); });
     }
-    const flux = new MediaStream(); pc.ontrack = e => { if (!h265) { flux.addTrack(e.track); video.srcObject = flux; } pas('piste ' + e.track.kind); };
-    const relie = new Promise((ok, non) => { pc.onconnectionstatechange = () => { pas(pc.connectionState); if (pc.connectionState === 'connected') ok(); if (pc.connectionState === 'failed') { non(new Error('liaison impossible')); echec('La liaison avec la caméra a échoué. Réessayez.', 'liaison'); } }; setTimeout(() => non(new Error(repondu ? 'liaison trop longue' : 'caméra muette')), 40000); });
-    relie.catch(() => {});
-    let pret = Promise.resolve();
-    if (h265) {
-      canal = pc.createDataChannel('fmp4Stream', { maxRetransmits: 5 }); canal.binaryType = 'arraybuffer'; let ssrc = 0;
-      const dis = (type, msg) => canal.send(JSON.stringify({ type, msg }));
-      pret = new Promise(ok => { canal.onopen = () => { pas('canal'); dis('codec', ''); setTimeout(ok, 8000); };
-        canal.onmessage = e => { if (typeof e.data !== 'string') return h2.paquet(new Uint8Array(e.data), ssrc);
-          let x; try { x = JSON.parse(e.data); } catch { return; } pas(`canal ${x.type} ${String(x.msg).slice(0, 60)}`);
-          if (x.type === 'codec') dis('start', 'frame'); if (x.type === 'recv') { try { ssrc = JSON.parse(x.msg).video.ssrc; } catch {} dis('complete', ''); ok(); } }; });
+    let derniere;
+    for (const [nom, faire] of facons) {
+      if (nom !== 'voie ordinaire' && !f) break;
+      try {
+        if (await faire()) { if (ferme) return; vu = true; pas(`image ${video.videoWidth}x${video.videoHeight} par ${nom}`); bilan(); dire(''); const S = courant;
+          garde = setTimeout(() => { arreter(); fini(); }, (f.ed - depart + 25) * 1000); S.casse.catch(() => { if (!ferme) { arreter(); fini(); } }); return; }
+        derniere = new Error('pas d\'image'); pas('sans image');
+      } catch (e) { if (ferme) return; if (e.texte) throw e; derniere = e; pas('raté ' + e.message); }
+      courant?.fermer(); await attendre(900); if (ferme) return;
     }
-    const offre = await pc.createOffer(), bouts = []; let partie = false;
-    pc.onicecandidate = e => { if (!e.candidate?.candidate || e.candidate.candidate.includes('.local')) return; const k = { mode: 'webrtc', candidate: 'a=' + e.candidate.candidate }; bouts.push(k); if (partie) envoyer(302, 'candidate', k); };
-    await pc.setLocalDescription(offre);
-    const corps = { mode: 'webrtc', sdp: offre.sdp.replace(/\r\na=extmap[^\r\n]*/g, ''), stream_type: 0, auth: c.auth, datachannel_enable: h265, token: c.ices, replay: { is_replay: 1 } };
-    const proposer = () => { partie = true; envoyer(302, 'offer', corps); bouts.forEach(k => envoyer(302, 'candidate', k)); };
-    proposer(); pas(`offre ${corps.sdp.length}`); let essais = 0; relance = setInterval(() => ++essais > 6 ? clearInterval(relance) : proposer(), 4000);
-    await relie; await pret; if (ferme) return;
-
-    dire('Je cherche la vidéo sur la carte…');
-    const j = new Date(t), liste = await new Promise((ok, non) => {
-      const tout = [], demander = () => envoyer(312, 'recordQueryByDay', { mode: 'webrtc', pageId: -1, channel: 0, event: 'all', year: j.getFullYear(), month: j.getMonth() + 1, day: j.getDate() }, crypto.randomUUID());
-      let n = 0; const fin = setTimeout(() => tout.length ? ok(tout) : non(new Error('liste muette')), 30000);
-      ecoutes.set('recordQueryByDay', d => {
-        if (d.resCode === -6 && n++ < 4) return setTimeout(demander, 400 * n);
-        if (d.resCode) { clearTimeout(fin); return non(new Error('liste ' + d.resCode)); }
-        tout.push(...(d.files || [])); if (d.totalPageNum === undefined || d.pageId >= d.totalPageNum) { clearTimeout(fin); ok(tout); }
-      }); demander();
-    });
-    if (ferme) return; pas(`${liste.length} vidéos`);
-    const s = t / 1000, ecart = f => s < f.st ? f.st - s : s > f.ed ? s - f.ed : 0, f = liste.filter(x => x.st).sort((a, b) => ecart(a) - ecart(b))[0];
-    if (!f || ecart(f) > 90) return echec('Pas de vidéo sur la carte à cette heure-là.', f ? `écart ${Math.round(ecart(f))}s` : 'liste vide');
-    pas(`choix ${f.ed - f.st}s écart ${Math.round(ecart(f))}s`); dire('La vidéo arrive…');
-    const depart = f.ed - f.st > 120 ? Math.max(f.st, Math.floor(s) - 5) : f.st;
-    if (h2) { let lance = false; const go = () => { if (!lance && !ferme) { lance = true; h2.demarrer(); } }; ecoutes.set('playbackStart', go); setTimeout(go, 3000); }
-    envoyer(312, 'playbackStart', { mode: 'webrtc', operation: 'start', st: f.st, ed: f.ed, playTime: depart, webrtc_sessionid: session }, crypto.randomUUID());
-    garde = setTimeout(() => echec('La vidéo n\'arrive pas. Réessayez.', 'pas d\'image'), 25000);
-    const ok = () => { if (ferme || vu) return; vu = true; clearTimeout(garde); pas(`image ${video.videoWidth}x${video.videoHeight}`); bilan(); dire('');
-      garde = setTimeout(() => { arreter(); fini(); }, (f.ed - depart + (h2 ? 25 : 6)) * 1000); };
-    video.readyState >= 2 && video.videoWidth ? ok() : video.addEventListener('loadeddata', ok, { once: true });
-    if (!h2) await video.play().catch(() => {});
-  })().catch(e => echec(e.code || /internet/.test(e.message) ? e.message : 'Je n\'arrive pas à joindre la carte de la caméra.', e.detail || e.message));
+    throw derniere;
+  })().catch(e => echec(e.texte || (e.code || /internet/.test(e.message) ? e.message : f0(e)), e.detail || e.message));
+  const f0 = e => /image/.test(e.message) ? 'La vidéo n\'arrive pas. Réessayez.' : 'Je n\'arrive pas à joindre la carte de la caméra.';
   return arreter;
 }
