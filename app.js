@@ -181,7 +181,7 @@ const technique = t => h('details', {}, h('summary', {}, 'Détail technique'), h
 const versSmartLife = () => /Android/.test(navigator.userAgent) && h('a', { class: 'bouton plein', style: 'text-decoration:none', href: 'intent://#Intent;package=com.tuya.smartlife;scheme=tuyasmart;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.tuya.smartlife;end' }, 'Ouvrir Smart Life');
 function voirPassage(p, depuis) {
   const i = h('img', { class: 'photo neuve', src: p.image, alt: 'Passage repéré par la caméra', crossorigin: 'anonymous' });
-  ouvrir(maj(`${date(p.t, { weekday: 'long', day: 'numeric' })}, ${heure(p.t)}`), [i, h('button', { class: 'plein grand', onclick: async () => { try { await i.decode(); nouvelle(p.t, [image(i, 1280)]); } catch { annonce('Cette image n\'est plus disponible.'); } } }, 'Quel est cet oiseau ?')], false, depuis?.isConnected ? depuis : null);
+  ouvrir(maj(`${date(p.t, { weekday: 'long', day: 'numeric' })}, ${heure(p.t)}`), [i, h('button', { class: 'plein grand', onclick: async () => { try { await i.decode(); nouvelle(p.t, [image(i, 1280)]); } catch { annonce('Cette image n\'est plus disponible.'); } } }, 'Quel est cet oiseau ?'), h('div', { class: 'note' }, h('p', {}, `Pour la vidéo : dans Smart Life, ouvrez la caméra, puis le stockage local, et choisissez le ${date(p.t, { day: 'numeric', month: 'long' })} à ${heure(p.t)}.`), versSmartLife())].filter(Boolean), false, depuis?.isConnected ? depuis : null);
 }
 $('bMaj').onclick = passages;
 
