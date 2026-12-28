@@ -110,7 +110,7 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
     };
     mq.on('message', recu);
     const S = {
-      envoyer, casse,
+      envoyer, casse, casser: e => casser(e),
       fermer() { if (clos) return; clos = true; clearInterval(relance); mq.off('message', recu); try { if (S.joue) envoyer(312, 'playbackOperation', { mode: 'webrtc', operation: 'stop' }, crypto.randomUUID()); envoyer(302, 'disconnect', { mode: 'webrtc' }); } catch {} if (h2) { const k = h2.compte; pas(`paquets ${k.paquets} images ${k.images} clés ${k.cles} trous ${k.perdus} types ${JSON.stringify(k.types)} débuts ${k.debuts.join(' ')} autres ${JSON.stringify(k.autres).slice(0, 120)}`); h2.fermer(); } finInter(); try { pc?.close(); } catch {} },
       async relier() {
         pc = new RTCPeerConnection({ iceServers: c.ices, bundlePolicy: 'max-bundle', ...(brut && RTCRtpReceiver.prototype.createEncodedStreams ? { encodedInsertableStreams: true } : {}) });
@@ -152,20 +152,23 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
   (async () => {
     dire('Je réveille la caméra…');
     [c] = await Promise.all([config(), charger()]); if (ferme) return;
-    m = c.messagerie; moi = m.de.split('/')[3]; const h265 = c.videos.find(v => v.flux === 2)?.codec === 4;
+    // Tuya oublie parfois la fiche de la caméra : on garde la dernière connue, sinon on suppose du H.265, puis du H.264.
+    let sure = c.videos.length > 0; try { if (sure) localStorage.setItem('oiseaux-fiche', JSON.stringify(c.videos)); else { const k = JSON.parse(localStorage.getItem('oiseaux-fiche')); if (k?.length) { c.videos = k; sure = true; pas('fiche en mémoire'); } } } catch {}
+    const principal = c.videos.find(v => v.flux === 2)?.codec;
+    m = c.messagerie; moi = m.de.split('/')[3]; 
     if (String(c.carte) === '5') throw stop('La caméra ne trouve plus sa carte mémoire.', 'carte absente');
     pas(`fiche ${c.videos.map(v => v.flux + ':' + v.codec).join(',') || 'vide'}`);
-    mq = window.mqtt.connect(m.url, { clientId: m.client, username: m.nom, password: m.passe, keepalive: 60, connectTimeout: 12000, reconnectPeriod: 0, protocolVersion: 4 });
+    mq = window.mqtt.connect(m.url, { clientId: m.client, username: m.nom, password: m.passe, keepalive: 60, connectTimeout: 12000, reconnectPeriod: 0, timerVariant: 'native', // les minuteurs « worker » se dérèglent quand le téléphone sort de veille
+      protocolVersion: 4 });
     await new Promise((ok, non) => { mq.once('connect', ok); mq.once('error', e => non(new Error('messagerie ' + e.message))); mq.once('close', () => non(new Error('messagerie fermée'))); setTimeout(() => non(new Error('messagerie muette')), 15000); });
-    pas('messagerie'); mq.on('error', e => pas('messagerie ' + e.message)); mq.on('close', () => { if (!ferme) pas('messagerie coupée'); });
+    pas('messagerie'); mq.on('error', e => pas('messagerie ' + e.message)); mq.on('close', () => { if (!ferme) { pas('messagerie coupée'); courant?.casser(new Error('messagerie coupée')); } });
     await mq.subscribeAsync(m.de, { qos: 1 }); if (ferme) return;
     if (c.reveil) mq.publish('m/w/' + c.id, new Uint8Array(c.reveil.match(/../g).map(h => parseInt(h, 16))), { qos: 1 });
 
     let f, depart;
     // Chaque façon de faire rend vrai si une image s'affiche.
-    const facons = [
-      [h265 ? 'paquets bruts' : 'voie ordinaire', async () => {
-        const h2 = h265 ? await lecteurH265(video, pas) : null; if (h265 && !h2) throw stop('Ce téléphone ne sait pas lire le format de cette caméra.', 'H.265 absent'); if (ferme) return true;
+    const facon = h265 => [h265 ? 'paquets bruts' : 'voie ordinaire', async () => {
+        const h2 = h265 ? await lecteurH265(video, pas) : null; if (h265 && !h2 && !sure) throw new Error('H.265 absent'); if (h265 && !h2) throw stop('Ce téléphone ne sait pas lire le format de cette caméra.', 'H.265 absent'); if (ferme) return true;
         const S = courant = ouvrirSession(h265 ? 'paquets bruts' : 'voie ordinaire', { h2, brut: h265 }); await S.relier(); if (ferme) return true;
         dire('Je cherche la vidéo sur la carte…');
         const s = t / 1000, liste = await S.liste(), ecart = x => s < x.st ? x.st - s : s > x.ed ? s - x.ed : 0; pas(`${liste.length} vidéos`);
@@ -173,8 +176,8 @@ export function lireCarte({ config, t, video, dire, fini, rate, noter }) {
         if (!f || ecart(f) > 90) throw stop('Pas de vidéo sur la carte à cette heure-là.', f ? `écart ${Math.round(ecart(f))}s` : 'liste vide');
         depart = f.ed - f.st > 120 ? Math.max(f.st, Math.floor(s) - 5) : f.st; pas(`choix ${f.ed - f.st}s écart ${Math.round(ecart(f))}s`); dire('La vidéo arrive…');
         surveiller(S, h2); h2?.demarrer(); await S.jouer(f, depart); const ok = await image(S, h265 ? 12000 : 25000, h2); await S.debit(); return ok;
-      }],
-    ];
+      }];
+    const facons = sure ? [facon(principal === 4)] : [facon(true), facon(false)];
     function surveiller(S, h2) {
       S.quandFini(() => { const t0 = Date.now(), voir = () => { if (ferme || courant !== S) return; h2?.vider(); if (h2 && Date.now() - t0 < 25000 && (Date.now() - h2.dernier() < 1200 || h2.reste())) return setTimeout(voir, 300); if (!vu) return; arreter(); fini(); }; setTimeout(voir, 500); });
     }
